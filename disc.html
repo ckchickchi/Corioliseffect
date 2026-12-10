@@ -1,0 +1,1787 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>科氏力互動模擬實驗室</title>
+    <meta
+      name="description"
+      content="互動式科氏力物理模擬網頁，同步比較俯視慣性座標系與兩位觀察者視角中的圓盤旋轉及球體運動軌跡。"
+    />
+    <meta property="og:title" content="科氏力互動模擬實驗室" />
+    <meta
+      property="og:description"
+      content="互動式科氏力物理模擬網頁，同步比較俯視慣性座標系與兩位觀察者視角中的圓盤旋轉及球體運動軌跡。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-subtle: #f1f5f9;
+        --border: #cbd5e1;
+        --border-soft: #e2e8f0;
+        --text: #0f172a;
+        --text-muted: #475569;
+        --text-quiet: #64748b;
+        --accent: #0284c7;
+        --accent-hover: #0369a1;
+        --danger: #dc2626;
+        --danger-hover: #b91c1c;
+        --thrower: #ea580c;
+        --observer1: #16a34a;
+        --observer2: #7c3aed;
+        --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+        --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .app-shell {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 8px 16px 10px;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      /* Compact Header */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 2px 2px 6px;
+        border-bottom: 1px solid var(--border-soft);
+        flex-shrink: 0;
+      }
+
+      .brand {
+        font-size: 1.1875rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--text);
+        white-space: nowrap;
+        margin: 0;
+      }
+
+      .legend-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        font-size: 0.875rem;
+        color: var(--text-muted);
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+
+      .legend-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      /* Three-Region Layout matching Image 1 */
+      .regions-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: minmax(0, 1fr) minmax(0, 1.05fr);
+        gap: 10px;
+        flex: 1;
+        min-height: 0;
+      }
+
+      .region-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .region-1 {
+        grid-column: 1 / -1;
+      }
+
+      .region-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 7px 14px;
+        border-bottom: 1px solid var(--border-soft);
+        background: var(--surface);
+        flex-shrink: 0;
+      }
+
+      .region-title {
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--text);
+        margin: 0;
+        white-space: nowrap;
+      }
+
+      .region-meta {
+        font-size: 0.875rem;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Region 1 split: Left Controls (Positions) | Center Top-Down Stage | Right Controls (Params & Playback) */
+      .region-1-body {
+        display: grid;
+        grid-template-columns: 295px minmax(0, 1fr) 295px;
+        align-items: stretch;
+        flex: 1;
+        min-height: 0;
+      }
+
+      .stage-wrap {
+        position: relative;
+        background: #ffffff;
+        min-height: 200px;
+        height: 100%;
+      }
+
+      .view-wrap {
+        position: relative;
+        background: #ffffff;
+        flex: 1;
+        min-height: 160px;
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      /* Split Control Decks inside Region 1 */
+      .controls-panel {
+        background: var(--surface-subtle);
+        padding: 8px 14px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 6px;
+        min-height: 0;
+      }
+
+      .controls-panel-left {
+        border-right: 1px solid var(--border-soft);
+        justify-content: center;
+        gap: 10px;
+      }
+
+      .controls-panel-right {
+        border-left: 1px solid var(--border-soft);
+      }
+
+      .control-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .control-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .control-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .role-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .role-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .value-readout {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--accent);
+      }
+
+      /* Segmented Buttons */
+      .segmented {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 3px;
+        padding: 3px;
+        background: #e2e8f0;
+        border-radius: 6px;
+      }
+
+      .segmented.two-col {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .seg-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.875rem;
+        font-weight: 500;
+        padding: 5px 6px;
+        border-radius: 4px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+      }
+
+      .seg-btn:hover {
+        color: var(--text);
+      }
+
+      .seg-btn[aria-pressed="true"] {
+        background: var(--surface);
+        color: var(--text);
+        font-weight: 700;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+      }
+
+      .seg-btn:focus-visible,
+      .action-btn:focus-visible,
+      input[type="range"]:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* Range Sliders */
+      input[type="range"] {
+        width: 100%;
+        height: 6px;
+        accent-color: var(--accent);
+        cursor: pointer;
+        margin: 2px 0;
+      }
+
+      /* Playback Actions */
+      .actions-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .action-btn {
+        appearance: none;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 0.9375rem;
+        font-weight: 700;
+        min-height: 38px;
+        padding: 6px 14px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+      }
+
+      .btn-start {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .btn-start:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+
+      .btn-start:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .btn-stop {
+        background: var(--surface);
+        color: var(--danger);
+        border-color: #fca5a5;
+      }
+
+      .btn-stop:hover:not(:disabled) {
+        background: #fef2f2;
+        border-color: var(--danger);
+      }
+
+      .telemetry-line {
+        font-size: 0.8125rem;
+        color: var(--text-quiet);
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      @media (min-width: 1024px) and (min-height: 640px) {
+        .app-shell {
+          height: 100vh;
+          overflow: hidden;
+        }
+      }
+
+      @media (max-width: 1023px) {
+        .region-1-body {
+          grid-template-columns: 1fr;
+        }
+        .stage-wrap {
+          height: 300px;
+          order: -1;
+        }
+        .controls-panel-left,
+        .controls-panel-right {
+          border-left: none;
+          border-right: none;
+          border-top: 1px solid var(--border-soft);
+        }
+        .view-wrap {
+          height: 280px;
+        }
+      }
+
+      @media (max-width: 767px) {
+        .regions-grid {
+          grid-template-columns: 1fr;
+          grid-template-rows: auto;
+        }
+        .topbar {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 6px;
+        }
+        .view-wrap {
+          height: 260px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <h1 class="brand">科氏力互動模擬實驗室</h1>
+        <div class="legend-bar" aria-label="圖例說明">
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: #ea580c"></span>
+            丟球者（橘）
+          </span>
+          <span aria-hidden="true">·</span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: #16a34a"></span>
+            觀察者 1（綠）
+          </span>
+          <span aria-hidden="true">·</span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: #7c3aed"></span>
+            觀察者 2（紫）
+          </span>
+          <span aria-hidden="true">·</span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: #dc2626"></span>
+            球與運動軌跡
+          </span>
+        </div>
+      </header>
+
+      <main class="regions-grid">
+        <!-- 區域 1：上方俯視圖 + 控制面板 -->
+        <section class="region-card region-1" aria-label="區域 1 俯視圖與控制面板">
+          <div class="region-header">
+            <h2 class="region-title">區域 1：俯視圖（慣性參考系）</h2>
+            <div class="region-meta" id="region1Meta">
+              狀態：待機（丟球者位於觀察者正左方）
+            </div>
+          </div>
+
+          <div class="region-1-body">
+            <!-- 左側控制面板：三個人的位置 -->
+            <aside class="controls-panel controls-panel-left" aria-label="人物位置控制">
+              <div class="control-group">
+                <div class="control-label-row">
+                  <span class="role-tag">
+                    <span class="role-dot" style="background: #ea580c"></span>
+                    丟球者位置
+                  </span>
+                  <span class="value-readout" id="throwerLabel">圓盤中心</span>
+                </div>
+                <div class="segmented" role="group" aria-label="丟球者位置">
+                  <button type="button" class="seg-btn" data-role="thrower" data-pos="center" aria-pressed="true">圓盤中心</button>
+                  <button type="button" class="seg-btn" data-role="thrower" data-pos="edge" aria-pressed="false">圓盤邊緣</button>
+                  <button type="button" class="seg-btn" data-role="thrower" data-pos="outside" aria-pressed="false">圓盤外</button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="control-label-row">
+                  <span class="role-tag">
+                    <span class="role-dot" style="background: #16a34a"></span>
+                    觀察者 1 位置
+                  </span>
+                  <span class="value-readout" id="obs1Label">圓盤邊緣</span>
+                </div>
+                <div class="segmented" role="group" aria-label="觀察者 1 位置">
+                  <button type="button" class="seg-btn" data-role="obs1" data-pos="center" aria-pressed="false">圓盤中心</button>
+                  <button type="button" class="seg-btn" data-role="obs1" data-pos="edge" aria-pressed="true">圓盤邊緣</button>
+                  <button type="button" class="seg-btn" data-role="obs1" data-pos="outside" aria-pressed="false">圓盤外</button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="control-label-row">
+                  <span class="role-tag">
+                    <span class="role-dot" style="background: #7c3aed"></span>
+                    觀察者 2 位置
+                  </span>
+                  <span class="value-readout" id="obs2Label">圓盤外</span>
+                </div>
+                <div class="segmented" role="group" aria-label="觀察者 2 位置">
+                  <button type="button" class="seg-btn" data-role="obs2" data-pos="center" aria-pressed="false">圓盤中心</button>
+                  <button type="button" class="seg-btn" data-role="obs2" data-pos="edge" aria-pressed="false">圓盤邊緣</button>
+                  <button type="button" class="seg-btn" data-role="obs2" data-pos="outside" aria-pressed="true">圓盤外</button>
+                </div>
+              </div>
+            </aside>
+
+            <!-- 中央：區域 1 俯視圖畫布 -->
+            <div class="stage-wrap">
+              <canvas id="canvasTop" aria-label="區域 1 圓盤俯視模擬畫布"></canvas>
+            </div>
+
+            <!-- 右側控制面板：旋轉參數與開始停止 -->
+            <aside class="controls-panel controls-panel-right" aria-label="運動參數與控制">
+              <div class="control-section">
+                <div class="control-group">
+                  <div class="control-label-row">
+                    <span>圓盤旋轉方向</span>
+                    <span class="value-readout" id="dirLabel">逆時針</span>
+                  </div>
+                  <div class="segmented two-col" role="group" aria-label="圓盤旋轉方向">
+                    <button type="button" class="seg-btn" data-dir="1" aria-pressed="true">逆時針</button>
+                    <button type="button" class="seg-btn" data-dir="-1" aria-pressed="false">順時針</button>
+                  </div>
+                </div>
+
+                <div class="control-group">
+                  <div class="control-label-row">
+                    <label for="omegaSlider">圓盤旋轉速度</label>
+                    <span class="value-readout" id="omegaReadout">0.12 圈/秒</span>
+                  </div>
+                  <input
+                    id="omegaSlider"
+                    type="range"
+                    min="0"
+                    max="0.20"
+                    step="0.02"
+                    value="0.12"
+                  />
+                </div>
+
+                <div class="control-group">
+                  <div class="control-label-row">
+                    <label for="ballSpeedSlider">球的速度</label>
+                    <span class="value-readout" id="ballSpeedReadout">1.6 m/s</span>
+                  </div>
+                  <input
+                    id="ballSpeedSlider"
+                    type="range"
+                    min="1.0"
+                    max="3.0"
+                    step="0.1"
+                    value="1.6"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div class="actions-row">
+                  <button type="button" id="startBtn" class="action-btn btn-start">開始</button>
+                  <button type="button" id="stopBtn" class="action-btn btn-stop">停止</button>
+                </div>
+                <div class="telemetry-line" style="margin-top: 6px">
+                  <span id="revReadout">旋轉圈數：0.00 圈</span>
+                  <span id="ballCountReadout">已丟出：0 球</span>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- 區域 2：左下方，觀察者 1 視角 -->
+        <section class="region-card" aria-label="區域 2 觀察者 1 視角">
+          <div class="region-header">
+            <h2 class="region-title">區域 2：觀察者 1 視角</h2>
+            <div class="region-meta" id="obs1Meta">
+              位置：圓盤邊緣 · 隨圓盤旋轉
+            </div>
+          </div>
+          <div class="view-wrap">
+            <canvas id="canvasObs1" aria-label="區域 2 觀察者 1 朝向圓盤中心畫面"></canvas>
+          </div>
+        </section>
+
+        <!-- 區域 3：右下方，觀察者 2 視角 -->
+        <section class="region-card" aria-label="區域 3 觀察者 2 視角">
+          <div class="region-header">
+            <h2 class="region-title">區域 3：觀察者 2 視角</h2>
+            <div class="region-meta" id="obs2Meta">
+              位置：圓盤外 · 靜止於圓盤外
+            </div>
+          </div>
+          <div class="view-wrap">
+            <canvas id="canvasObs2" aria-label="區域 3 觀察者 2 朝向圓盤中心畫面"></canvas>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      (() => {
+        "use strict";
+
+        // Physical constants (meters)
+        const R = 2.0; // Disc radius
+        const R_OUT = 2.85; // Outside person radius
+        const ROOM_R = 6.2; // Surrounding reference ring radius
+        const BALL_Z = 0.28; // Ball flight height above disc
+        const MAX_BALL_DIST = 4.2;
+        const FADE_DURATION = 0.5;
+        const TWO_PI = Math.PI * 2;
+
+        const POS_NAMES = {
+          center: "圓盤中心",
+          edge: "圓盤邊緣",
+          outside: "圓盤外",
+        };
+
+        const COLORS = {
+          discFillTop: "#4b8fd9",
+          discFillEdge: "#3b82f6",
+          discStroke: "#1d4ed8",
+          discRimSide: "#2563eb",
+          slotOrange: "#f97316",
+          slotYellow: "#facc15",
+          slotGreen: "#22c55e",
+          thrower: "#ea580c",
+          throwerDark: "#9a3412",
+          obs1: "#16a34a",
+          obs1Dark: "#14532d",
+          obs2: "#7c3aed",
+          obs2Dark: "#4c1d95",
+          ball: "#dc2626",
+          ballHi: "#fca5a5",
+        };
+
+        // Simulation state
+        const state = {
+          throwerPos: "center", // "center" | "edge" | "outside"
+          obs1Pos: "edge",
+          obs2Pos: "outside",
+          dir: 1, // 1 = CCW (逆時針), -1 = CW (順時針)
+          revPerSec: 0.12,
+          ballSpeed: 1.6,
+          isRunning: false,
+          theta: 0, // Signed disc rotation angle (rad), 0 when thrower is directly left of observers
+          totalTurnsAbs: 0, // Accumulated absolute revolutions
+          totalBallsThrown: 0,
+          balls: [], // Active & fading balls
+          lastTime: null,
+        };
+
+        // DOM references
+        const canvasTop = document.getElementById("canvasTop");
+        const canvasObs1 = document.getElementById("canvasObs1");
+        const canvasObs2 = document.getElementById("canvasObs2");
+        const ctxTop = canvasTop.getContext("2d");
+        const ctxObs1 = canvasObs1.getContext("2d");
+        const ctxObs2 = canvasObs2.getContext("2d");
+
+        const startBtn = document.getElementById("startBtn");
+        const stopBtn = document.getElementById("stopBtn");
+        const omegaSlider = document.getElementById("omegaSlider");
+        const ballSpeedSlider = document.getElementById("ballSpeedSlider");
+
+        const throwerLabel = document.getElementById("throwerLabel");
+        const obs1Label = document.getElementById("obs1Label");
+        const obs2Label = document.getElementById("obs2Label");
+        const dirLabel = document.getElementById("dirLabel");
+        const omegaReadout = document.getElementById("omegaReadout");
+        const ballSpeedReadout = document.getElementById("ballSpeedReadout");
+        const revReadout = document.getElementById("revReadout");
+        const ballCountReadout = document.getElementById("ballCountReadout");
+        const region1Meta = document.getElementById("region1Meta");
+        const obs1Meta = document.getElementById("obs1Meta");
+        const obs2Meta = document.getElementById("obs2Meta");
+
+        // Resize canvas with devicePixelRatio for sharp rendering
+        function syncCanvasSize(canvas) {
+          const rect = canvas.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = Math.max(1, Math.round(rect.width * dpr));
+          const h = Math.max(1, Math.round(rect.height * dpr));
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          return { width: rect.width, height: rect.height, dpr };
+        }
+
+        // Helper: current omega (rad/s)
+        function getOmega() {
+          return state.dir * state.revPerSec * TWO_PI;
+        }
+
+        // Compute world (x, y) of each character at angle theta
+        function getThrowerWorld(theta) {
+          if (state.throwerPos === "center") return { x: 0, y: 0, onDisc: true };
+          if (state.throwerPos === "edge") {
+            return { x: -R * Math.cos(theta), y: -R * Math.sin(theta), onDisc: true };
+          }
+          return { x: -R_OUT, y: 0, onDisc: false };
+        }
+
+        function getObserverWorld(pos, theta) {
+          if (pos === "center") return { x: 0, y: 0, onDisc: true };
+          if (pos === "edge") {
+            return { x: R * Math.cos(theta), y: R * Math.sin(theta), onDisc: true };
+          }
+          return { x: R_OUT, y: 0, onDisc: false };
+        }
+
+        // Convert inertial (ix, iy) at disc angle th into rotating-disc coordinates
+        function toDiscFrame(ix, iy, th) {
+          const c = Math.cos(th);
+          const s = Math.sin(th);
+          return {
+            rx: ix * c + iy * s,
+            ry: -ix * s + iy * c,
+          };
+        }
+
+        // Convert rotating-disc (rx, ry) back to inertial world at current disc angle th
+        function fromDiscFrame(rx, ry, th) {
+          const c = Math.cos(th);
+          const s = Math.sin(th);
+          return {
+            x: rx * c - ry * s,
+            y: rx * s + ry * c,
+          };
+        }
+
+        // Throw a ball at exact revolution alignment (theta ≡ 0 mod 2π)
+        function launchBallAtAlignedState(elapsedSinceCrossing, thetaNow) {
+          const omega = getOmega();
+          let x0 = 0;
+          let y0 = 0;
+          let vx = state.ballSpeed;
+          let vy = 0;
+
+          if (state.throwerPos === "center") {
+            x0 = 0;
+            y0 = 0;
+            vx = state.ballSpeed;
+            vy = 0;
+          } else if (state.throwerPos === "edge") {
+            // Thrower is at (-R, 0) moving with disc tangential velocity (0, -omega * R)
+            x0 = -R;
+            y0 = 0;
+            vx = state.ballSpeed;
+            vy = -omega * R;
+          } else {
+            // Thrower is stationary outside at (-R_OUT, 0)
+            x0 = -R_OUT;
+            y0 = 0;
+            vx = state.ballSpeed;
+            vy = 0;
+          }
+
+          const thetaAtLaunch = thetaNow - omega * elapsedSinceCrossing;
+          const xCur = x0 + vx * elapsedSinceCrossing;
+          const yCur = y0 + vy * elapsedSinceCrossing;
+
+          const rot0 = toDiscFrame(x0, y0, thetaAtLaunch);
+          const rotCur = toDiscFrame(xCur, yCur, thetaNow);
+
+          const trail = [{ ix: x0, iy: y0, rx: rot0.rx, ry: rot0.ry }];
+          if (elapsedSinceCrossing > 0.0001) {
+            trail.push({ ix: xCur, iy: yCur, rx: rotCur.rx, ry: rotCur.ry });
+          }
+
+          state.balls.push({
+            id: ++state.totalBallsThrown,
+            x: xCur,
+            y: yCur,
+            vx,
+            vy,
+            trail,
+            sampleAcc: 0,
+            active: true,
+            fadeTimer: 0,
+          });
+        }
+
+        function advanceBalls(dt, thetaAtEnd) {
+          if (dt <= 0) return;
+          for (const b of state.balls) {
+            if (b.active) {
+              b.x += b.vx * dt;
+              b.y += b.vy * dt;
+              b.sampleAcc += dt;
+
+              const dist = Math.hypot(b.x, b.y);
+              if (b.sampleAcc >= 0.02 || dist > MAX_BALL_DIST) {
+                b.sampleAcc = 0;
+                const rot = toDiscFrame(b.x, b.y, thetaAtEnd);
+                b.trail.push({ ix: b.x, iy: b.y, rx: rot.rx, ry: rot.ry });
+              }
+
+              if (dist > MAX_BALL_DIST) {
+                b.active = false;
+              }
+            } else {
+              b.fadeTimer += dt;
+            }
+          }
+          state.balls = state.balls.filter((b) => b.active || b.fadeTimer < FADE_DURATION);
+        }
+
+        // Advance physics by dt seconds; throws only when theta crosses initial phase (k * 2π) AND no prior ball trail remains
+        function stepPhysics(dt) {
+          const omega = getOmega();
+          const prevTheta = state.theta;
+          const dTheta = omega * dt;
+          const newTheta = prevTheta + dTheta;
+
+          state.totalTurnsAbs += Math.abs(dTheta) / TWO_PI;
+
+          // Detect exact crossing of initial phase (theta = k * 2π) regardless of speed/direction changes
+          let crossingFrac = null;
+          let targetTheta = 0;
+
+          if (dTheta > 0) {
+            const prevK = Math.floor((prevTheta + 1e-9) / TWO_PI);
+            const newK = Math.floor((newTheta + 1e-9) / TWO_PI);
+            if (newK > prevK) {
+              targetTheta = newK * TWO_PI;
+              crossingFrac = Math.max(0, Math.min(1, (targetTheta - prevTheta) / dTheta));
+            }
+          } else if (dTheta < 0) {
+            const prevK = Math.ceil((prevTheta - 1e-9) / TWO_PI);
+            const newK = Math.ceil((newTheta - 1e-9) / TWO_PI);
+            if (newK < prevK) {
+              targetTheta = newK * TWO_PI;
+              crossingFrac = Math.max(0, Math.min(1, (targetTheta - prevTheta) / dTheta));
+            }
+          }
+
+          if (crossingFrac !== null) {
+            const dtBefore = crossingFrac * dt;
+            const dtAfter = (1 - crossingFrac) * dt;
+            state.theta = targetTheta;
+            advanceBalls(dtBefore, targetTheta);
+
+            if (state.balls.length === 0) {
+              launchBallAtAlignedState(0, targetTheta);
+            }
+
+            state.theta = newTheta;
+            advanceBalls(dtAfter, newTheta);
+          } else {
+            state.theta = newTheta;
+            advanceBalls(dt, newTheta);
+            if (dTheta === 0 && state.balls.length === 0) {
+              const modTheta = ((state.theta % TWO_PI) + TWO_PI) % TWO_PI;
+              if (modTheta < 1e-4 || modTheta > TWO_PI - 1e-4) {
+                launchBallAtAlignedState(0, state.theta);
+              }
+            }
+          }
+        }
+
+        // Update UI labels and button states
+        function updateUI() {
+          throwerLabel.textContent = POS_NAMES[state.throwerPos];
+          obs1Label.textContent = POS_NAMES[state.obs1Pos];
+          obs2Label.textContent = POS_NAMES[state.obs2Pos];
+          dirLabel.textContent = state.dir === 1 ? "逆時針" : "順時針";
+          omegaReadout.textContent = `${state.revPerSec.toFixed(2)} 圈/秒`;
+          ballSpeedReadout.textContent = `${state.ballSpeed.toFixed(1)} m/s`;
+          revReadout.textContent = `旋轉圈數：${state.totalTurnsAbs.toFixed(2)} 圈`;
+          ballCountReadout.textContent = `已丟出：${state.totalBallsThrown} 球`;
+
+          startBtn.disabled = state.isRunning;
+
+          if (state.isRunning) {
+            const tangentNote =
+              state.throwerPos === "edge"
+                ? ` · 含切線速度 ${(Math.abs(getOmega()) * R).toFixed(2)} m/s`
+                : "";
+            region1Meta.textContent = `模擬進行中 · ${state.dir === 1 ? "逆時針" : "順時針"} ${state.revPerSec.toFixed(2)} 圈/秒${tangentNote}`;
+          } else {
+            region1Meta.textContent = "狀態：待機（丟球者位於觀察者正左方）";
+          }
+
+          obs1Meta.textContent = `位置：${POS_NAMES[state.obs1Pos]} · ${
+            state.obs1Pos === "outside" ? "慣性參考系（圓盤旋轉）" : "旋轉參考系（隨圓盤轉動）"
+          }`;
+          obs2Meta.textContent = `位置：${POS_NAMES[state.obs2Pos]} · ${
+            state.obs2Pos === "outside" ? "慣性參考系（圓盤旋轉）" : "旋轉參考系（隨圓盤轉動）"
+          }`;
+        }
+
+        // ============================================================
+        // REGION 1: TOP-DOWN INERTIAL RENDERER
+        // ============================================================
+        function renderTopDown() {
+          const { width, height, dpr } = syncCanvasSize(canvasTop);
+          const ctx = ctxTop;
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.clearRect(0, 0, width, height);
+
+          // World-to-screen mapping: center at (width/2, height/2)
+          const margin = 14;
+          const worldSpanY = R * 2 + 0.65;
+          const worldSpanX = R_OUT * 2 + 0.9;
+          const scale = Math.min((width - margin * 2) / worldSpanX, (height - margin * 2) / worldSpanY);
+          const cx = width * 0.5;
+          const cy = height * 0.5;
+
+          const toScreen = (wx, wy) => ({
+            x: cx + wx * scale,
+            y: cy - wy * scale,
+          });
+
+          // Subtle coordinate axes in inertial background
+          ctx.strokeStyle = "#e2e8f0";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(cx - R_OUT * 1.25 * scale, cy);
+          ctx.lineTo(cx + R_OUT * 1.25 * scale, cy);
+          ctx.moveTo(cx, cy - R * 1.25 * scale);
+          ctx.lineTo(cx, cy + R * 1.25 * scale);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Draw rotating blue disc
+          const discRadiusPx = R * scale;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(-state.theta); // Canvas rotate is CW positive, so -theta for CCW math angle
+
+          const grad = ctx.createRadialGradient(0, 0, discRadiusPx * 0.1, 0, 0, discRadiusPx);
+          grad.addColorStop(0, "#60a5fa");
+          grad.addColorStop(1, "#3b82f6");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, discRadiusPx, 0, TWO_PI);
+          ctx.fill();
+
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = COLORS.discStroke;
+          ctx.stroke();
+
+          // Concentric guide rings on disc
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+          ctx.lineWidth = 1;
+          for (const frac of [0.35, 0.7]) {
+            ctx.beginPath();
+            ctx.arc(0, 0, discRadiusPx * frac, 0, TWO_PI);
+            ctx.stroke();
+          }
+
+          // Radial spokes (8 spokes, with 0° and 180° highlighted so rotation is obvious)
+          for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a) * discRadiusPx, -Math.sin(a) * discRadiusPx);
+            if (i === 0 || i === 4) {
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+              ctx.lineWidth = 1.75;
+            } else {
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+              ctx.lineWidth = 1;
+            }
+            ctx.stroke();
+          }
+
+          // Edge slots on the rotating disc (Left edge = Orange, Right edge = Green, matching Image 2)
+          drawSlotMarker(ctx, -discRadiusPx, 0, COLORS.slotOrange);
+          drawSlotMarker(ctx, discRadiusPx, 0, COLORS.slotGreen);
+          ctx.restore();
+
+          // Center yellow slot & stationary outside slots (matching Image 2)
+          drawSlotMarker(ctx, cx, cy, COLORS.slotYellow, true);
+          const pOutLeft = toScreen(-R_OUT, 0);
+          const pOutRight = toScreen(R_OUT, 0);
+          drawSlotMarker(ctx, pOutLeft.x, pOutLeft.y, COLORS.slotOrange);
+          drawSlotMarker(ctx, pOutRight.x, pOutRight.y, COLORS.slotGreen);
+
+          // Draw observer view cones (subtle translucent wedges showing where each observer looks)
+          drawObserverCone(ctx, state.obs1Pos, state.throwerPos, state.theta, toScreen, scale, "rgba(22, 163, 74, 0.10)", "rgba(22, 163, 74, 0.45)");
+          drawObserverCone(ctx, state.obs2Pos, state.throwerPos, state.theta, toScreen, scale, "rgba(124, 58, 237, 0.09)", "rgba(124, 58, 237, 0.45)");
+
+          // Draw balls and their inertial straight-line trails
+          for (const b of state.balls) {
+            const alpha = b.active ? 1 : Math.max(0, 1 - b.fadeTimer / FADE_DURATION);
+            if (alpha <= 0.02) continue;
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+
+            if (b.trail.length >= 2) {
+              ctx.beginPath();
+              const p0 = toScreen(b.trail[0].ix, b.trail[0].iy);
+              ctx.moveTo(p0.x, p0.y);
+              for (let i = 1; i < b.trail.length; i++) {
+                const pt = toScreen(b.trail[i].ix, b.trail[i].iy);
+                ctx.lineTo(pt.x, pt.y);
+              }
+              ctx.strokeStyle = "rgba(220, 38, 38, 0.72)";
+              ctx.lineWidth = 2.2;
+              ctx.setLineDash([5, 4]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+
+            if (b.active || Math.hypot(b.x, b.y) <= MAX_BALL_DIST) {
+              const bp = toScreen(b.x, b.y);
+              // Velocity arrow on active ball
+              const vMag = Math.hypot(b.vx, b.vy);
+              if (vMag > 0.01 && b.active) {
+                const ux = b.vx / vMag;
+                const uy = b.vy / vMag;
+                drawArrow(ctx, bp.x, bp.y, bp.x + ux * 22, bp.y - uy * 22, "#991b1b", 2);
+              }
+              ctx.beginPath();
+              ctx.arc(bp.x, bp.y, 7.5, 0, TWO_PI);
+              ctx.fillStyle = COLORS.ball;
+              ctx.fill();
+              ctx.lineWidth = 1.5;
+              ctx.strokeStyle = "#ffffff";
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          // Compute people positions; apply tiny visual offset only if two characters occupy exact same spot
+          const throwerW = getThrowerWorld(state.theta);
+          const obs1W = getObserverWorld(state.obs1Pos, state.theta);
+          const obs2W = getObserverWorld(state.obs2Pos, state.theta);
+
+          const people = [
+            {
+              key: "thrower",
+              label: "丟球者",
+              wx: throwerW.x,
+              wy: throwerW.y,
+              fill: COLORS.thrower,
+              stroke: COLORS.throwerDark,
+              faceAngle: state.throwerPos === "edge" ? state.theta : 0,
+              labelDy: -22,
+            },
+            {
+              key: "obs1",
+              label: "觀察者 1",
+              wx: obs1W.x,
+              wy: obs1W.y,
+              fill: COLORS.obs1,
+              stroke: COLORS.obs1Dark,
+              faceAngle: getObserverLookAngle(state.obs1Pos, state.throwerPos, state.theta),
+              labelDy: -22,
+            },
+            {
+              key: "obs2",
+              label: "觀察者 2",
+              wx: obs2W.x,
+              wy: obs2W.y,
+              fill: COLORS.obs2,
+              stroke: COLORS.obs2Dark,
+              faceAngle: getObserverLookAngle(state.obs2Pos, state.throwerPos, state.theta),
+              labelDy: 26,
+            },
+          ];
+
+          // Resolve visual overlap if two or three people share the center or same slot
+          const groups = new Map();
+          for (const p of people) {
+            const k = `${p.wx.toFixed(2)},${p.wy.toFixed(2)}`;
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push(p);
+          }
+
+          for (const grp of groups.values()) {
+            const n = grp.length;
+            grp.forEach((p, idx) => {
+              const sp = toScreen(p.wx, p.wy);
+              let ox = 0;
+              let oy = 0;
+              if (n === 2) {
+                oy = idx === 0 ? -13 : 13;
+              } else if (n === 3) {
+                const a = (idx * TWO_PI) / 3 - Math.PI / 2;
+                ox = Math.cos(a) * 14;
+                oy = Math.sin(a) * 14;
+              }
+              drawPersonTop(ctx, sp.x + ox, sp.y + oy, p.fill, p.stroke, p.faceAngle, p.label, p.labelDy);
+            });
+          }
+
+          ctx.restore();
+        }
+
+        function drawSlotMarker(ctx, x, y, color, filled = false) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(x, y, 14, 0, TWO_PI);
+          if (filled) {
+            ctx.fillStyle = "rgba(250, 204, 21, 0.35)";
+            ctx.fill();
+          }
+          ctx.lineWidth = 2;
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = color;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        function getObserverLookAngle(obsPos, throwerPos, theta) {
+          if (obsPos === "outside") return Math.PI; // Facing left (-x) toward center
+          if (obsPos === "edge") return theta + Math.PI; // Facing inward toward center
+          // Observer at center: look toward thrower's side (or along throw if both at center)
+          return throwerPos === "center" ? theta : theta + Math.PI;
+        }
+
+        function drawObserverCone(ctx, obsPos, throwerPos, theta, toScreen, scale, fillColor, strokeColor) {
+          const obsW = getObserverWorld(obsPos, theta);
+          const sp = toScreen(obsW.x, obsW.y);
+          const lookAngle = getObserverLookAngle(obsPos, throwerPos, theta);
+          const coneLen = (obsPos === "center" ? R * 0.95 : R * 1.1) * scale;
+          const halfSpread = 0.36;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(sp.x, sp.y);
+          ctx.arc(sp.x, sp.y, coneLen, -(lookAngle + halfSpread), -(lookAngle - halfSpread), false);
+          ctx.closePath();
+          ctx.fillStyle = fillColor;
+          ctx.fill();
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function drawPersonTop(ctx, sx, sy, fill, stroke, faceAngle, label, labelDy) {
+          ctx.save();
+          // Direction indicator nose
+          const dx = Math.cos(faceAngle);
+          const dy = -Math.sin(faceAngle);
+          ctx.beginPath();
+          ctx.moveTo(sx + dx * 16, sy + dy * 16);
+          ctx.lineTo(sx + dx * 8 - dy * 5, sy + dy * 8 + dx * 5);
+          ctx.lineTo(sx + dx * 8 + dy * 5, sy + dy * 8 - dx * 5);
+          ctx.closePath();
+          ctx.fillStyle = stroke;
+          ctx.fill();
+
+          // Smiley / figure circle
+          ctx.beginPath();
+          ctx.arc(sx, sy, 11.5, 0, TWO_PI);
+          ctx.fillStyle = fill;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = stroke;
+          ctx.stroke();
+
+          // Minimal eyes for clear visual parallel with diagram
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(sx - 3.5, sy - 2, 1.5, 0, TWO_PI);
+          ctx.arc(sx + 3.5, sy - 2, 1.5, 0, TWO_PI);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(sx, sy + 0.5, 4.5, 0.2 * Math.PI, 0.8 * Math.PI);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          // Label
+          ctx.font = "700 11.5px " + getComputedStyle(document.body).fontFamily;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#0f172a";
+          ctx.fillText(label, sx, sy + labelDy);
+          ctx.restore();
+        }
+
+        function drawArrow(ctx, x1, y1, x2, y2, color, lw) {
+          const ang = Math.atan2(y2 - y1, x2 - x1);
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.fillStyle = color;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x2 - Math.cos(ang - 0.5) * 6, y2 - Math.sin(ang - 0.5) * 6);
+          ctx.lineTo(x2 - Math.cos(ang + 0.5) * 6, y2 - Math.sin(ang + 0.5) * 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // ============================================================
+        // REGIONS 2 & 3: 3D PERSPECTIVE OBSERVER CAMERA RENDERER
+        // ============================================================
+        function buildObserverCamera(obsPos, throwerPos, theta) {
+          let eye, target;
+
+          if (obsPos === "outside") {
+            eye = { x: R_OUT, y: 0, z: 1.45 };
+            target = { x: 0, y: 0, z: 0 };
+          } else if (obsPos === "edge") {
+            eye = {
+              x: R * Math.cos(theta),
+              y: R * Math.sin(theta),
+              z: 1.35,
+            };
+            target = { x: 0, y: 0, z: 0 };
+          } else {
+            // Observer at center: camera sits directly at (0, 0) looking toward thrower side (or +theta if thrower also at center)
+            const lookAng = throwerPos === "center" ? theta : theta + Math.PI;
+            eye = { x: 0, y: 0, z: 1.35 };
+            target = {
+              x: Math.cos(lookAng) * R,
+              y: Math.sin(lookAng) * R,
+              z: 0,
+            };
+          }
+
+          // Camera basis vectors (right-handed world: Z up)
+          const fx = target.x - eye.x;
+          const fy = target.y - eye.y;
+          const fz = target.z - eye.z;
+          const flen = Math.hypot(fx, fy, fz);
+          const F = { x: fx / flen, y: fy / flen, z: fz / flen };
+
+          // R_cam = normalize(F × Z_up)
+          let rx = F.y * 1 - F.z * 0;
+          let ry = F.z * 0 - F.x * 1;
+          let rz = 0;
+          const rlen = Math.hypot(rx, ry, rz) || 1;
+          const Rvec = { x: rx / rlen, y: ry / rlen, z: rz / rlen };
+
+          // U_cam = R_cam × F
+          const U = {
+            x: Rvec.y * F.z - Rvec.z * F.y,
+            y: Rvec.z * F.x - Rvec.x * F.z,
+            z: Rvec.x * F.y - Rvec.y * F.x,
+          };
+
+          return { eye, F, R: Rvec, U };
+        }
+
+        function worldToCam(cam, p) {
+          const dx = p.x - cam.eye.x;
+          const dy = p.y - cam.eye.y;
+          const dz = p.z - cam.eye.z;
+          return {
+            cx: dx * cam.R.x + dy * cam.R.y + dz * cam.R.z,
+            cy: dx * cam.U.x + dy * cam.U.y + dz * cam.U.z,
+            cz: dx * cam.F.x + dy * cam.F.y + dz * cam.F.z,
+          };
+        }
+
+        function camToScreen(c, width, height, focal) {
+          return {
+            sx: width * 0.5 + (c.cx / c.cz) * focal,
+            sy: height * 0.5 - (c.cy / c.cz) * focal,
+            depth: c.cz,
+          };
+        }
+
+        // Clip a camera-space segment [a, b] against near plane cz >= near
+        function clipCamSegment(a, b, near) {
+          const inA = a.cz >= near;
+          const inB = b.cz >= near;
+          if (!inA && !inB) return null;
+          if (inA && inB) return [a, b];
+          const t = (near - a.cz) / (b.cz - a.cz);
+          const mid = {
+            cx: a.cx + t * (b.cx - a.cx),
+            cy: a.cy + t * (b.cy - a.cy),
+            cz: near,
+          };
+          return inA ? [a, mid] : [mid, b];
+        }
+
+        function draw3DLine(ctx, cam, p1, p2, width, height, focal, color, lineWidth, dash = null) {
+          const c1 = worldToCam(cam, p1);
+          const c2 = worldToCam(cam, p2);
+          const clipped = clipCamSegment(c1, c2, 0.15);
+          if (!clipped) return;
+          const s1 = camToScreen(clipped[0], width, height, focal);
+          const s2 = camToScreen(clipped[1], width, height, focal);
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(s1.sx, s1.sy);
+          ctx.lineTo(s2.sx, s2.sy);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lineWidth;
+          if (dash) ctx.setLineDash(dash);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function draw3DPolyline(ctx, cam, pts, width, height, focal, color, lineWidth, dash = null) {
+          if (pts.length < 2) return;
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lineWidth;
+          if (dash) ctx.setLineDash(dash);
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const c1 = worldToCam(cam, pts[i]);
+            const c2 = worldToCam(cam, pts[i + 1]);
+            const clipped = clipCamSegment(c1, c2, 0.15);
+            if (!clipped) {
+              started = false;
+              continue;
+            }
+            const s1 = camToScreen(clipped[0], width, height, focal);
+            const s2 = camToScreen(clipped[1], width, height, focal);
+            if (!started) {
+              ctx.moveTo(s1.sx, s1.sy);
+              started = true;
+            } else {
+              ctx.lineTo(s1.sx, s1.sy);
+            }
+            ctx.lineTo(s2.sx, s2.sy);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Clip a 3D polygon in camera space against cz >= near (Sutherland-Hodgman)
+        function clipCamPolygon(poly, near) {
+          const out = [];
+          for (let i = 0; i < poly.length; i++) {
+            const cur = poly[i];
+            const prev = poly[(i + poly.length - 1) % poly.length];
+            const curIn = cur.cz >= near;
+            const prevIn = prev.cz >= near;
+            if (curIn) {
+              if (!prevIn) {
+                const t = (near - prev.cz) / (cur.cz - prev.cz);
+                out.push({
+                  cx: prev.cx + t * (cur.cx - prev.cx),
+                  cy: prev.cy + t * (cur.cy - prev.cy),
+                  cz: near,
+                });
+              }
+              out.push(cur);
+            } else if (prevIn) {
+              const t = (near - prev.cz) / (cur.cz - prev.cz);
+              out.push({
+                cx: prev.cx + t * (cur.cx - prev.cx),
+                cy: prev.cy + t * (cur.cy - prev.cy),
+                cz: near,
+              });
+            }
+          }
+          return out;
+        }
+
+        function draw3DPolygon(ctx, cam, worldPts, width, height, focal, fillStyle, strokeStyle = null, lineWidth = 1) {
+          const camPts = worldPts.map((p) => worldToCam(cam, p));
+          const clipped = clipCamPolygon(camPts, 0.15);
+          if (clipped.length < 3) return;
+          ctx.save();
+          ctx.beginPath();
+          clipped.forEach((c, idx) => {
+            const s = camToScreen(c, width, height, focal);
+            if (idx === 0) ctx.moveTo(s.sx, s.sy);
+            else ctx.lineTo(s.sx, s.sy);
+          });
+          ctx.closePath();
+          if (fillStyle) {
+            ctx.fillStyle = fillStyle;
+            ctx.fill();
+          }
+          if (strokeStyle) {
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = lineWidth;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        function renderObserverView(canvas, ctx, viewerKey, obsPos) {
+          const { width, height, dpr } = syncCanvasSize(canvas);
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.clearRect(0, 0, width, height);
+
+          const cam = buildObserverCamera(obsPos, state.throwerPos, state.theta);
+          // Horizontal FOV ~115deg (tan(57.5deg) ≈ 1.57) to minimize lateral perspective distortion, clamped vertically for wide screens
+          const focalFromFovX = (width * 0.5) / Math.tan((115 * Math.PI) / 360);
+          const focal = Math.min(focalFromFovX, height * 0.70);
+
+          // Smooth continuous room backdrop without horizontal horizon line
+          const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+          bgGrad.addColorStop(0, "#eef2f6");
+          bgGrad.addColorStop(0.38, "#f8fafc");
+          bgGrad.addColorStop(1, "#e2e8f0");
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, width, height);
+
+          // Outer fixed reference ring & 12 inertial pillars (shows whether background is stationary or spinning!)
+          const ringPts = [];
+          for (let i = 0; i <= 48; i++) {
+            const a = (i / 48) * TWO_PI;
+            ringPts.push({ x: Math.cos(a) * ROOM_R, y: Math.sin(a) * ROOM_R, z: 0 });
+          }
+          draw3DPolyline(ctx, cam, ringPts, width, height, focal, "#cbd5e1", 1.2);
+
+          for (let i = 0; i < 12; i++) {
+            const a = (i * TWO_PI) / 12;
+            const px = Math.cos(a) * ROOM_R;
+            const py = Math.sin(a) * ROOM_R;
+            const pBase = { x: px, y: py, z: 0 };
+            const isWest = i === 6;
+            const pTop = { x: px, y: py, z: isWest ? 1.25 : i % 3 === 0 ? 1.05 : 0.72 };
+            const color = isWest ? "#dc2626" : i % 3 === 0 ? "#64748b" : "#94a3b8";
+            const lineWidth = isWest ? 4 : i % 3 === 0 ? 3 : 2;
+            draw3DLine(ctx, cam, pBase, pTop, width, height, focal, color, lineWidth);
+          }
+
+          // Draw 3D Blue Disc (base thickness skirt + top surface)
+          const N_DISC = 64;
+          const discTop = [];
+          for (let i = 0; i < N_DISC; i++) {
+            const a = (i / N_DISC) * TWO_PI;
+            discTop.push({ x: Math.cos(a) * R, y: Math.sin(a) * R, z: 0 });
+          }
+          draw3DPolygon(ctx, cam, discTop, width, height, focal, COLORS.discFillTop, COLORS.discStroke, 2);
+
+          // Concentric guide rings on the disc
+          for (const frac of [0.35, 0.7]) {
+            const rPts = [];
+            for (let i = 0; i <= 40; i++) {
+              const a = (i / 40) * TWO_PI;
+              rPts.push({ x: Math.cos(a) * R * frac, y: Math.sin(a) * R * frac, z: 0.004 });
+            }
+            draw3DPolyline(ctx, cam, rPts, width, height, focal, "rgba(255,255,255,0.28)", 1);
+          }
+
+          // 8 rotating radial spokes on the disc
+          for (let i = 0; i < 8; i++) {
+            const a = state.theta + (i * Math.PI) / 4;
+            const isPrimary = i === 0 || i === 4;
+            draw3DLine(
+              ctx,
+              cam,
+              { x: 0, y: 0, z: 0.005 },
+              { x: Math.cos(a) * R, y: Math.sin(a) * R, z: 0.005 },
+              width,
+              height,
+              focal,
+              isPrimary ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.3)",
+              isPrimary ? 2 : 1.1
+            );
+          }
+
+          // Center yellow marker
+          const centerRing = [];
+          for (let i = 0; i <= 20; i++) {
+            const a = (i / 20) * TWO_PI;
+            centerRing.push({ x: Math.cos(a) * 0.16, y: Math.sin(a) * 0.16, z: 0.008 });
+          }
+          draw3DPolygon(ctx, cam, centerRing, width, height, focal, "rgba(250, 204, 21, 0.7)", "#eab308", 1.5);
+
+          // Determine whether this observer is in the rotating frame or inertial frame
+          const isRotatingViewer = obsPos !== "outside";
+
+          // Collect drawable entities (other people + balls) for depth sorting
+          const entities = [];
+
+          // Thrower
+          const throwerW = getThrowerWorld(state.theta);
+          entities.push({
+            type: "person",
+            x: throwerW.x,
+            y: throwerW.y,
+            z: 0,
+            color: COLORS.thrower,
+            stroke: COLORS.throwerDark,
+            label: "丟球者",
+          });
+
+          // Other observer (don't draw self blocking own camera)
+          if (viewerKey === "obs1") {
+            const obs2W = getObserverWorld(state.obs2Pos, state.theta);
+            if (state.obs2Pos !== state.obs1Pos) {
+              entities.push({
+                type: "person",
+                x: obs2W.x,
+                y: obs2W.y,
+                z: 0,
+                color: COLORS.obs2,
+                stroke: COLORS.obs2Dark,
+                label: "觀察者 2",
+              });
+            }
+          } else {
+            const obs1W = getObserverWorld(state.obs1Pos, state.theta);
+            if (state.obs1Pos !== state.obs2Pos) {
+              entities.push({
+                type: "person",
+                x: obs1W.x,
+                y: obs1W.y,
+                z: 0,
+                color: COLORS.obs1,
+                stroke: COLORS.obs1Dark,
+                label: "觀察者 1",
+              });
+            }
+          }
+
+          // Draw ball trails first (on disc plane & at flight height)
+          for (const b of state.balls) {
+            const alpha = b.active ? 1 : Math.max(0, 1 - b.fadeTimer / FADE_DURATION);
+            if (alpha <= 0.02 || b.trail.length < 2) continue;
+
+            const groundPts = [];
+            const airPts = [];
+            for (const pt of b.trail) {
+              let wx, wy;
+              if (isRotatingViewer) {
+                const w = fromDiscFrame(pt.rx, pt.ry, state.theta);
+                wx = w.x;
+                wy = w.y;
+              } else {
+                wx = pt.ix;
+                wy = pt.iy;
+              }
+              groundPts.push({ x: wx, y: wy, z: 0.015 });
+              airPts.push({ x: wx, y: wy, z: BALL_Z });
+            }
+            if (b.active) {
+              groundPts.push({ x: b.x, y: b.y, z: 0.015 });
+              airPts.push({ x: b.x, y: b.y, z: BALL_Z });
+            }
+
+            // Ground projection trail (helps show curvature on the disc surface)
+            draw3DPolyline(
+              ctx,
+              cam,
+              groundPts,
+              width,
+              height,
+              focal,
+              `rgba(15, 23, 42, ${0.32 * alpha})`,
+              1.6,
+              [4, 3]
+            );
+            // Flight path trail
+            draw3DPolyline(
+              ctx,
+              cam,
+              airPts,
+              width,
+              height,
+              focal,
+              `rgba(220, 38, 38, ${0.88 * alpha})`,
+              2.6
+            );
+          }
+
+          // Add active balls to depth-sorted entities
+          for (const b of state.balls) {
+            if (!b.active && Math.hypot(b.x, b.y) > MAX_BALL_DIST) continue;
+            const alpha = b.active ? 1 : Math.max(0, 1 - b.fadeTimer / FADE_DURATION);
+            if (alpha <= 0.02) continue;
+            entities.push({
+              type: "ball",
+              x: b.x,
+              y: b.y,
+              z: BALL_Z,
+              alpha,
+            });
+          }
+
+          // Depth sort far-to-near
+          const sorted = entities
+            .map((e) => {
+              const c = worldToCam(cam, { x: e.x, y: e.y, z: e.z });
+              return { ...e, camPos: c };
+            })
+            .filter((e) => e.camPos.cz > 0.2)
+            .sort((a, b) => b.camPos.cz - a.camPos.cz);
+
+          for (const item of sorted) {
+            if (item.type === "person") {
+              draw3DPerson(ctx, cam, item, width, height, focal);
+            } else {
+              draw3DBall(ctx, cam, item, width, height, focal);
+            }
+          }
+
+          ctx.restore();
+        }
+
+        function draw3DPerson(ctx, cam, p, width, height, focal) {
+          const cBase = worldToCam(cam, { x: p.x, y: p.y, z: 0 });
+          const cHead = worldToCam(cam, { x: p.x, y: p.y, z: 0.56 });
+          if (cBase.cz <= 0.2 || cHead.cz <= 0.2) return;
+
+          const sBase = camToScreen(cBase, width, height, focal);
+          const sHead = camToScreen(cHead, width, height, focal);
+          const bodyH = Math.max(10, sBase.sy - sHead.sy);
+          const radius = Math.max(5, (0.14 / cHead.cz) * focal);
+
+          ctx.save();
+          // Shadow
+          ctx.beginPath();
+          ctx.ellipse(sBase.sx, sBase.sy, radius * 1.15, radius * 0.45, 0, 0, TWO_PI);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.24)";
+          ctx.fill();
+
+          // Torso
+          ctx.beginPath();
+          ctx.moveTo(sBase.sx - radius * 0.9, sBase.sy);
+          ctx.lineTo(sHead.sx - radius * 0.65, sHead.sy + bodyH * 0.28);
+          ctx.lineTo(sHead.sx + radius * 0.65, sHead.sy + bodyH * 0.28);
+          ctx.lineTo(sBase.sx + radius * 0.9, sBase.sy);
+          ctx.closePath();
+          ctx.fillStyle = p.color;
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = p.stroke;
+          ctx.stroke();
+
+          // Head
+          ctx.beginPath();
+          ctx.arc(sHead.sx, sHead.sy, radius, 0, TWO_PI);
+          ctx.fillStyle = p.color;
+          ctx.fill();
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = p.stroke;
+          ctx.stroke();
+
+          // Label above head
+          ctx.font = "700 11.5px " + getComputedStyle(document.body).fontFamily;
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#0f172a";
+          ctx.fillText(p.label, sHead.sx, sHead.sy - radius - 7);
+          ctx.restore();
+        }
+
+        function draw3DBall(ctx, cam, b, width, height, focal) {
+          const cBall = worldToCam(cam, { x: b.x, y: b.y, z: b.z });
+          const cShadow = worldToCam(cam, { x: b.x, y: b.y, z: 0.01 });
+          if (cBall.cz <= 0.2) return;
+
+          const sBall = camToScreen(cBall, width, height, focal);
+          const rPx = Math.max(4, Math.min(28, (0.105 / cBall.cz) * focal));
+
+          ctx.save();
+          ctx.globalAlpha = b.alpha;
+
+          // Vertical drop line + ground shadow
+          if (cShadow.cz > 0.2) {
+            const sShadow = camToScreen(cShadow, width, height, focal);
+            ctx.beginPath();
+            ctx.ellipse(sShadow.sx, sShadow.sy, rPx * 0.95, rPx * 0.4, 0, 0, TWO_PI);
+            ctx.fillStyle = "rgba(15, 23, 42, 0.26)";
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(sBall.sx, sBall.sy);
+            ctx.lineTo(sShadow.sx, sShadow.sy);
+            ctx.strokeStyle = "rgba(15, 23, 42, 0.22)";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+
+          // 3D shaded sphere
+          const grad = ctx.createRadialGradient(
+            sBall.sx - rPx * 0.3,
+            sBall.sy - rPx * 0.3,
+            rPx * 0.12,
+            sBall.sx,
+            sBall.sy,
+            rPx
+          );
+          grad.addColorStop(0, COLORS.ballHi);
+          grad.addColorStop(0.5, COLORS.ball);
+          grad.addColorStop(1, "#7f1d1d");
+
+          ctx.beginPath();
+          ctx.arc(sBall.sx, sBall.sy, rPx, 0, TWO_PI);
+          ctx.fillStyle = grad;
+          ctx.fill();
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+
+          ctx.restore();
+        }
+
+        // ============================================================
+        // EVENT HANDLERS & ANIMATION LOOP
+        // ============================================================
+        document.querySelectorAll(".seg-btn[data-role]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const role = btn.dataset.role;
+            const pos = btn.dataset.pos;
+
+            // Update active button state in this group
+            document.querySelectorAll(`.seg-btn[data-role="${role}"]`).forEach((b) => {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+
+            if (role === "thrower") state.throwerPos = pos;
+            else if (role === "obs1") state.obs1Pos = pos;
+            else if (role === "obs2") state.obs2Pos = pos;
+
+            updateUI();
+            renderAll();
+          });
+        });
+
+        document.querySelectorAll(".seg-btn[data-dir]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const dir = Number(btn.dataset.dir);
+            document.querySelectorAll(".seg-btn[data-dir]").forEach((b) => {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state.dir = dir;
+            updateUI();
+            renderAll();
+          });
+        });
+
+        omegaSlider.addEventListener("input", () => {
+          state.revPerSec = Number(omegaSlider.value);
+          updateUI();
+        });
+
+        ballSpeedSlider.addEventListener("input", () => {
+          state.ballSpeed = Number(ballSpeedSlider.value);
+          updateUI();
+        });
+
+        startBtn.addEventListener("click", () => {
+          if (state.isRunning) return;
+          state.isRunning = true;
+          state.lastTime = performance.now();
+          // At start (theta === 0, thrower directly to the left of observers), launch first ball immediately
+          if (state.theta === 0 && state.balls.length === 0) {
+            launchBallAtAlignedState(0, 0);
+          }
+          updateUI();
+        });
+
+        stopBtn.addEventListener("click", () => {
+          state.isRunning = false;
+          state.theta = 0;
+          state.totalTurnsAbs = 0;
+          state.totalBallsThrown = 0;
+          state.balls = [];
+          state.lastTime = null;
+          updateUI();
+          renderAll();
+        });
+
+        function renderAll() {
+          renderTopDown();
+          renderObserverView(canvasObs1, ctxObs1, "obs1", state.obs1Pos);
+          renderObserverView(canvasObs2, ctxObs2, "obs2", state.obs2Pos);
+        }
+
+        function tick(now) {
+          if (state.isRunning) {
+            if (state.lastTime === null) state.lastTime = now;
+            const dt = Math.min(0.05, Math.max(0, (now - state.lastTime) / 1000));
+            state.lastTime = now;
+            if (dt > 0) {
+              stepPhysics(dt);
+              updateUI();
+            }
+          }
+          renderAll();
+          requestAnimationFrame(tick);
+        }
+
+        window.addEventListener("resize", renderAll);
+
+        updateUI();
+        renderAll();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>

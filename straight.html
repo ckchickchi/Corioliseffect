@@ -1,0 +1,1991 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>慣性運動相對視角模擬</title>
+    <meta
+      name="description"
+      content="互動式雙列車慣性座標系模擬，同步呈現俯視圖與兩位觀察者的第一人稱視角。"
+    />
+    <meta property="og:title" content="慣性運動相對視角模擬" />
+    <meta
+      property="og:description"
+      content="互動式雙列車慣性座標系模擬，同步呈現俯視圖與兩位觀察者的第一人稱視角。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-canvas: #f1f5f9;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f8fafc;
+        --border-hairline: #dbe2ea;
+        --border-strong: #cbd5e1;
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --train1: #0284c7;
+        --train1-dark: #0369a1;
+        --train2: #059669;
+        --train2-dark: #047857;
+        --ball: #ea580c;
+        --ball-dark: #c2410c;
+        --accent: #0f172a;
+        --radius-panel: 12px;
+        --radius-control: 8px;
+        --font-sans: 'Plus Jakarta Sans', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+        --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background-color: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .app-shell {
+        height: 100vh;
+        min-height: 640px;
+        padding: 12px;
+        display: grid;
+        grid-template-rows: 1.08fr 1fr;
+        gap: 12px;
+      }
+
+      .panel {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-panel);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+      }
+
+      /* 區域 1：上方全寬，左俯視圖 + 右控制介面 */
+      .region-1 {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 332px;
+        flex-direction: initial;
+      }
+
+      .stage-column {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border-hairline);
+        background: var(--bg-surface);
+        flex-shrink: 0;
+      }
+
+      .panel-title-group {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      .panel-subtitle {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .panel-meta {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .legend-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 4px;
+        vertical-align: middle;
+      }
+
+      .canvas-wrap {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        min-width: 0;
+        background: var(--bg-subtle);
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      /* 右側控制介面 */
+      .control-column {
+        border-left: 1px solid var(--border-hairline);
+        background: var(--bg-surface);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 14px 16px;
+        gap: 12px;
+        overflow-y: auto;
+      }
+
+      .control-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .control-head h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .control-state-text {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+
+      .sliders-group {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .slider-field {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .slider-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+      }
+
+      .slider-name {
+        font-weight: 600;
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+
+      .slider-value {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: #e2e8f0;
+        outline: none;
+        cursor: pointer;
+      }
+
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color, #0f172a);
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+        transition: transform 0.12s ease;
+      }
+
+      input[type='range']::-webkit-slider-thumb:hover {
+        transform: scale(1.12);
+      }
+
+      input[type='range']::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color, #0f172a);
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+        cursor: pointer;
+      }
+
+      input[type='range']:focus-visible {
+        outline: 2px solid #0284c7;
+        outline-offset: 4px;
+      }
+
+      .metrics-strip {
+        border-top: 1px solid var(--border-hairline);
+        border-bottom: 1px solid var(--border-hairline);
+        padding: 9px 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 12px;
+      }
+
+      .metric-item {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .metric-label {
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .metric-val {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .options-row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      .checkbox-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+      }
+
+      .checkbox-label input {
+        accent-color: #0f172a;
+        width: 14px;
+        height: 14px;
+        margin: 0;
+        cursor: pointer;
+      }
+
+      .actions-row {
+        display: grid;
+        grid-template-columns: 1.35fr 0.85fr 0.8fr;
+        gap: 8px;
+      }
+
+      button {
+        font-family: var(--font-sans);
+        font-size: 13px;
+        font-weight: 600;
+        border-radius: var(--radius-control);
+        padding: 9px 12px;
+        min-height: 40px;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+        white-space: nowrap;
+      }
+
+      button:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      button:focus-visible {
+        outline: 2px solid #0284c7;
+        outline-offset: 2px;
+      }
+
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: #0f172a;
+        color: #ffffff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: #1e293b;
+      }
+
+      .btn-secondary {
+        background: #f8fafc;
+        color: #0f172a;
+        border-color: var(--border-strong);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: #eef2f6;
+      }
+
+      /* 下方區域 2 與區域 3：大小完全相同 */
+      .bottom-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        min-height: 0;
+        min-width: 0;
+      }
+
+      @media (max-width: 960px) {
+        .app-shell {
+          height: auto;
+          grid-template-rows: auto auto;
+        }
+        .region-1 {
+          grid-template-columns: 1fr;
+        }
+        .region-1 .canvas-wrap {
+          height: 320px;
+        }
+        .control-column {
+          border-left: none;
+          border-top: 1px solid var(--border-hairline);
+        }
+        .bottom-row {
+          grid-template-columns: 1fr 1fr;
+          height: 360px;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .bottom-row {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+        .bottom-row .canvas-wrap {
+          height: 280px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app-shell">
+      <!-- 區域 1：上方模擬俯視圖 + 右側控制介面 -->
+      <section class="panel region-1" aria-label="區域 1：俯視圖與控制介面">
+        <div class="stage-column">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h1 class="panel-title">區域 1 · 俯視圖（地面靜止座標系）</h1>
+              <span class="panel-subtitle">兩台列車從最左方同時向右出發，觀察者 1 向下方丟球</span>
+            </div>
+            <div class="panel-meta">
+              <span><span class="legend-dot" style="background: var(--train1)"></span>列車 1</span>
+              <span><span class="legend-dot" style="background: var(--train2)"></span>列車 2</span>
+              <span><span class="legend-dot" style="background: var(--ball)"></span>球</span>
+              <span aria-hidden="true">·</span>
+              <span id="elapsedTime">t = 0.00 s</span>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="canvasTop"></canvas>
+          </div>
+        </div>
+
+        <aside class="control-column" aria-label="控制介面">
+          <div class="control-head">
+            <h2>控制介面</h2>
+            <span class="control-state-text" id="simStatusText">準備出發</span>
+          </div>
+
+          <div class="sliders-group">
+            <div class="slider-field">
+              <div class="slider-label-row">
+                <label class="slider-name" for="sliderV1">
+                  <span class="swatch" style="background: var(--train1)"></span>
+                  列車 1 速率（上方）
+                </label>
+                <span class="slider-value" id="valV1">12.0 m/s</span>
+              </div>
+              <input
+                id="sliderV1"
+                type="range"
+                min="0"
+                max="25"
+                step="0.5"
+                value="12"
+                style="--thumb-color: var(--train1)"
+              />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-label-row">
+                <label class="slider-name" for="sliderV2">
+                  <span class="swatch" style="background: var(--train2)"></span>
+                  列車 2 速率（下方）
+                </label>
+                <span class="slider-value" id="valV2">5.0 m/s</span>
+              </div>
+              <input
+                id="sliderV2"
+                type="range"
+                min="0"
+                max="25"
+                step="0.5"
+                value="5"
+                style="--thumb-color: var(--train2)"
+              />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-label-row">
+                <label class="slider-name" for="sliderVBall">
+                  <span class="swatch" style="background: var(--ball)"></span>
+                  丟球速率（相對列車 1）
+                </label>
+                <span class="slider-value" id="valVBall">6.0 m/s</span>
+              </div>
+              <input
+                id="sliderVBall"
+                type="range"
+                min="2"
+                max="20"
+                step="0.5"
+                value="6"
+                style="--thumb-color: var(--ball)"
+              />
+            </div>
+          </div>
+
+          <div class="metrics-strip">
+            <div class="metric-item">
+              <span class="metric-label">球實際合速度 |v<sub>球</sub>|</span>
+              <span class="metric-val" id="metricBallSpeed">13.42 m/s</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">球運動偏角（向右偏下）</span>
+              <span class="metric-val" id="metricBallAngle">26.6°</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">列車相對速率 (v₁ − v₂)</span>
+              <span class="metric-val" id="metricRelTrain">+7.0 m/s</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">相對狀態</span>
+              <span class="metric-val" id="metricRelState">列車 1 領先</span>
+            </div>
+          </div>
+
+          <div class="options-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="chkVectors" checked />
+              <span>顯示速度向量</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="chkTrail" checked />
+              <span>顯示運動軌跡</span>
+            </label>
+          </div>
+
+          <div class="actions-row">
+            <button type="button" class="btn-primary" id="btnStart">出發</button>
+            <button type="button" class="btn-secondary" id="btnPause" disabled>暫停</button>
+            <button type="button" class="btn-secondary" id="btnReset">重設</button>
+          </div>
+        </aside>
+      </section>
+
+      <!-- 下方左右並排：區域 2 與區域 3，大小相同 -->
+      <div class="bottom-row">
+        <section class="panel" aria-label="區域 2：觀察者 1 視角">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 class="panel-title">區域 2 · 觀察者 1 視角</h2>
+              <span class="panel-subtitle">從列車 1 中央朝畫面下方觀看</span>
+            </div>
+            <div class="panel-meta" id="metaObs1">球相對水平位移：0.0 m</div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="canvasObs1"></canvas>
+          </div>
+        </section>
+
+        <section class="panel" aria-label="區域 3：觀察者 2 視角">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 class="panel-title">區域 3 · 觀察者 2 視角</h2>
+              <span class="panel-subtitle">從列車 2 中央朝畫面上方觀看</span>
+            </div>
+            <div class="panel-meta" id="metaObs2">球相對水平位移：0.0 m</div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="canvasObs2"></canvas>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      (() => {
+        'use strict';
+
+        // ============================================================
+        // 世界常數與運動學狀態
+        // 座標定義：
+        //   x: 向右為正（列車前進方向 / 東方，單位：公尺）
+        //   y: 向下為正（俯視圖上方 y=0、下方 y=40，單位：公尺）
+        //   z: 向上為正（離地高度，地面 z=0，單位：公尺）
+        // ============================================================
+        const WORLD_H = 40;
+        const Y_TRAIN1 = 11;
+        const Y_TRAIN2 = 29;
+        const TRAIN_LEN = 16;
+        const TRAIN_W = 3.8;
+        const X_START = 10.5; // 停在俯視圖最左方（車尾 x=2.5，車頭 x=18.5）
+        const BALL_Y_OFFSET = 1.25; // 從觀察者 1 正前方手部位置拋出
+        const BALL_Z = 1.35;
+        const BALL_RADIUS_WORLD = 0.42;
+        const EYE_Z = 1.65;
+        const NEAR_CLIP = 0.35;
+
+        const state = {
+          v1: 12.0,
+          v2: 5.0,
+          vThrow: 6.0,
+          t: 0,
+          status: 'idle', // 'idle' | 'running' | 'paused' | 'finished'
+          showVectors: true,
+          showTrail: true,
+          lastFrameMs: 0,
+          trail: [], // { t, x1, x2, xb, yb }
+        };
+
+        // DOM 元素
+        const canvasTop = document.getElementById('canvasTop');
+        const canvasObs1 = document.getElementById('canvasObs1');
+        const canvasObs2 = document.getElementById('canvasObs2');
+
+        const sliderV1 = document.getElementById('sliderV1');
+        const sliderV2 = document.getElementById('sliderV2');
+        const sliderVBall = document.getElementById('sliderVBall');
+        const valV1 = document.getElementById('valV1');
+        const valV2 = document.getElementById('valV2');
+        const valVBall = document.getElementById('valVBall');
+
+        const metricBallSpeed = document.getElementById('metricBallSpeed');
+        const metricBallAngle = document.getElementById('metricBallAngle');
+        const metricRelTrain = document.getElementById('metricRelTrain');
+        const metricRelState = document.getElementById('metricRelState');
+        const elapsedTimeEl = document.getElementById('elapsedTime');
+        const simStatusText = document.getElementById('simStatusText');
+        const metaObs1 = document.getElementById('metaObs1');
+        const metaObs2 = document.getElementById('metaObs2');
+
+        const chkVectors = document.getElementById('chkVectors');
+        const chkTrail = document.getElementById('chkTrail');
+        const btnStart = document.getElementById('btnStart');
+        const btnPause = document.getElementById('btnPause');
+        const btnReset = document.getElementById('btnReset');
+
+        // ============================================================
+        // 高解析度 Canvas 尺寸同步
+        // ============================================================
+        function syncCanvasSize(canvas) {
+          const rect = canvas.parentElement.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = Math.max(1, Math.floor(rect.width));
+          const h = Math.max(1, Math.floor(rect.height));
+          if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+          }
+          const ctx = canvas.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          return { ctx, w, h };
+        }
+
+        // ============================================================
+        // 物理位置計算（合向量：v_ball = (v1, vThrow)）
+        // ============================================================
+        function getPositionsAt(t) {
+          const x1 = X_START + state.v1 * t;
+          const x2 = X_START + state.v2 * t;
+          const xb = X_START + state.v1 * t;
+          const yb = Y_TRAIN1 + BALL_Y_OFFSET + state.vThrow * t;
+          return { x1, x2, xb, yb };
+        }
+
+        function getWorldWidthTop(w, h) {
+          const pxPerM = h / WORLD_H;
+          return w / Math.max(1, pxPerM);
+        }
+
+        // ============================================================
+        // UI 讀數更新
+        // ============================================================
+        function updateReadouts() {
+          valV1.textContent = `${state.v1.toFixed(1)} m/s`;
+          valV2.textContent = `${state.v2.toFixed(1)} m/s`;
+          valVBall.textContent = `${state.vThrow.toFixed(1)} m/s`;
+
+          const vMag = Math.hypot(state.v1, state.vThrow);
+          const angleDeg = (Math.atan2(state.vThrow, state.v1) * 180) / Math.PI;
+          metricBallSpeed.textContent = `${vMag.toFixed(2)} m/s`;
+          metricBallAngle.textContent = `${angleDeg.toFixed(1)}°`;
+
+          const dv = state.v1 - state.v2;
+          const sign = dv > 0 ? '+' : '';
+          metricRelTrain.textContent = `${sign}${dv.toFixed(1)} m/s`;
+
+          if (Math.abs(dv) < 0.05) {
+            metricRelState.textContent = '兩車等速同行';
+          } else if (dv > 0) {
+            metricRelState.textContent = '列車 1 較快';
+          } else {
+            metricRelState.textContent = '列車 2 較快';
+          }
+
+          elapsedTimeEl.textContent = `t = ${state.t.toFixed(2)} s`;
+
+          const pos = getPositionsAt(state.t);
+          const dx1 = pos.xb - pos.x1; // 恆為 0
+          const dx2 = pos.xb - pos.x2; // (v1 - v2) * t
+          metaObs1.textContent = `球相對水平位移：${dx1.toFixed(1)} m（正前方）`;
+          const dx2Sign = dx2 > 0.05 ? '+' : '';
+          const dirLabel =
+            Math.abs(dx2) < 0.05 ? '正前方' : dx2 > 0 ? '偏右側' : '偏左側';
+          metaObs2.textContent = `球相對水平位移：${dx2Sign}${dx2.toFixed(1)} m（${dirLabel}）`;
+
+          if (state.status === 'idle') {
+            simStatusText.textContent = '準備出發';
+            btnPause.disabled = true;
+            btnPause.textContent = '暫停';
+          } else if (state.status === 'running') {
+            simStatusText.textContent = '模擬進行中';
+            btnPause.disabled = false;
+            btnPause.textContent = '暫停';
+          } else if (state.status === 'paused') {
+            simStatusText.textContent = '已暫停';
+            btnPause.disabled = false;
+            btnPause.textContent = '繼續';
+          } else {
+            simStatusText.textContent = '模擬完成';
+            btnPause.disabled = true;
+            btnPause.textContent = '暫停';
+          }
+        }
+
+        // ============================================================
+        // 區域 1：俯視圖繪製
+        // ============================================================
+        function drawArrow(ctx, x1, y1, x2, y2, color, lineWidth = 2.4, dashed = false) {
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const len = Math.hypot(dx, dy);
+          if (len < 2) return;
+          const angle = Math.atan2(dy, dx);
+          const headLen = Math.min(10, Math.max(6, len * 0.28));
+
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.fillStyle = color;
+          ctx.lineWidth = lineWidth;
+          ctx.lineCap = 'round';
+          if (dashed) ctx.setLineDash([4, 4]);
+
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2 - Math.cos(angle) * (headLen * 0.65), y2 - Math.sin(angle) * (headLen * 0.65));
+          ctx.stroke();
+
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(
+            x2 - headLen * Math.cos(angle - Math.PI / 6),
+            y2 - headLen * Math.sin(angle - Math.PI / 6)
+          );
+          ctx.lineTo(
+            x2 - headLen * Math.cos(angle + Math.PI / 6),
+            y2 - headLen * Math.sin(angle + Math.PI / 6)
+          );
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function drawTopTrain(ctx, xCenter, yCenter, pxPerM, opts) {
+          const { bodyColor, darkColor, accentLight, label, obsLabel, lookDir } = opts;
+          const halfL = (TRAIN_LEN / 2) * pxPerM;
+          const halfW = (TRAIN_W / 2) * pxPerM;
+          const cx = xCenter * pxPerM;
+          const cy = yCenter * pxPerM;
+          const noseLen = 2.0 * pxPerM;
+
+          ctx.save();
+
+          // 車身陰影
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.12)';
+          ctx.beginPath();
+          ctx.roundRect(cx - halfL + 2, cy - halfW + 4, halfL * 2 + noseLen * 0.75, halfW * 2, 6);
+          ctx.fill();
+
+          // 主車身（含右側流線車頭）
+          ctx.beginPath();
+          ctx.moveTo(cx - halfL, cy - halfW);
+          ctx.lineTo(cx + halfL - noseLen * 0.3, cy - halfW);
+          ctx.quadraticCurveTo(cx + halfL + noseLen, cy - halfW * 0.55, cx + halfL + noseLen, cy);
+          ctx.quadraticCurveTo(cx + halfL + noseLen, cy + halfW * 0.55, cx + halfL - noseLen * 0.3, cy + halfW);
+          ctx.lineTo(cx - halfL, cy + halfW);
+          ctx.closePath();
+          ctx.fillStyle = bodyColor;
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = darkColor;
+          ctx.stroke();
+
+          // 車頭擋風玻璃區（右側）
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.moveTo(cx + halfL - noseLen * 0.1, cy - halfW * 0.62);
+          ctx.quadraticCurveTo(cx + halfL + noseLen * 0.58, cy, cx + halfL - noseLen * 0.1, cy + halfW * 0.62);
+          ctx.closePath();
+          ctx.fill();
+
+          // 中央開放觀測平台
+          const bayHalf = 2.6 * pxPerM;
+          ctx.fillStyle = accentLight;
+          ctx.fillRect(cx - bayHalf, cy - halfW * 0.82, bayHalf * 2, halfW * 1.64);
+          ctx.strokeStyle = darkColor;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx - bayHalf, cy - halfW * 0.82, bayHalf * 2, halfW * 1.64);
+
+          // 觀察者視線錐體（指向觀察方向）
+          const fovLen = 5.4 * pxPerM;
+          const fovSpread = 2.5 * pxPerM;
+          const grad = ctx.createLinearGradient(cx, cy, cx, cy + lookDir * fovLen);
+          grad.addColorStop(0, 'rgba(15, 23, 42, 0.16)');
+          grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx - fovSpread, cy + lookDir * fovLen);
+          ctx.lineTo(cx + fovSpread, cy + lookDir * fovLen);
+          ctx.closePath();
+          ctx.fill();
+
+          // 觀察者標記（肩膀 + 頭部 + 視線方向箭頭）
+          const headR = Math.max(4.5, 0.52 * pxPerM);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, headR * 1.35, headR * 0.9, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(cx, cy + lookDir * headR * 0.35, headR * 0.58, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 朝向小三角
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + lookDir * (halfW + 7));
+          ctx.lineTo(cx - 4.5, cy + lookDir * (halfW + 1));
+          ctx.lineTo(cx + 4.5, cy + lookDir * (halfW + 1));
+          ctx.closePath();
+          ctx.fill();
+
+          // 車廂標籤（車尾側）
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '600 11px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, cx - halfL * 0.56, cy);
+
+          // 觀察者名稱標籤
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '600 11px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(obsLabel, cx + bayHalf + 6, cy - halfW - 9);
+
+          ctx.restore();
+        }
+
+        function renderTopView() {
+          const { ctx, w, h } = syncCanvasSize(canvasTop);
+          const pxPerM = h / WORLD_H;
+          const worldW = w / pxPerM;
+          const pos = getPositionsAt(state.t);
+
+          // 背景地面
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(0, 0, w, h);
+
+          // 垂直距離刻度線（每 10 m）
+          ctx.save();
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1;
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '500 10px "IBM Plex Mono", monospace';
+          ctx.textAlign = 'center';
+          for (let xm = 0; xm <= worldW; xm += 10) {
+            const sx = xm * pxPerM;
+            ctx.beginPath();
+            ctx.moveTo(sx, 0);
+            ctx.lineTo(sx, h);
+            ctx.stroke();
+            if (xm > 0) {
+              ctx.fillText(`${xm}m`, sx, h - 7);
+            }
+          }
+          ctx.restore();
+
+          // 兩條軌道（道碴、枕木、鋼軌）
+          [Y_TRAIN1, Y_TRAIN2].forEach((trackY) => {
+            const ty = trackY * pxPerM;
+            const ballastHalf = 2.35 * pxPerM;
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(0, ty - ballastHalf, w, ballastHalf * 2);
+
+            // 枕木
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = Math.max(2, 0.26 * pxPerM);
+            for (let xm = 1; xm < worldW; xm += 1.6) {
+              const sx = xm * pxPerM;
+              ctx.beginPath();
+              ctx.moveTo(sx, ty - 1.5 * pxPerM);
+              ctx.lineTo(sx, ty + 1.5 * pxPerM);
+              ctx.stroke();
+            }
+
+            // 雙鋼軌
+            const railOff = 0.82 * pxPerM;
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, ty - railOff);
+            ctx.lineTo(w, ty - railOff);
+            ctx.moveTo(0, ty + railOff);
+            ctx.lineTo(w, ty + railOff);
+            ctx.stroke();
+          });
+
+          // 起點基準線（出發線）
+          ctx.save();
+          ctx.strokeStyle = '#94a3b8';
+          ctx.setLineDash([5, 5]);
+          ctx.lineWidth = 1.2;
+          const startLineX = X_START * pxPerM;
+          ctx.beginPath();
+          ctx.moveTo(startLineX, 16);
+          ctx.lineTo(startLineX, h - 20);
+          ctx.stroke();
+          ctx.fillStyle = '#64748b';
+          ctx.font = '600 10.5px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText('起點中軸', startLineX + 5, 16);
+          ctx.restore();
+
+          // 球運動軌跡線（地面座標系）
+          if (state.showTrail && state.trail.length > 1) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(234, 88, 12, 0.55)';
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            state.trail.forEach((pt, idx) => {
+              const sx = pt.xb * pxPerM;
+              const sy = pt.yb * pxPerM;
+              if (idx === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            });
+            ctx.stroke();
+
+            // 軌跡時間點標記（每隔約 0.8s 留一個小圓點）
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(234, 88, 12, 0.65)';
+            let lastDotT = -1;
+            state.trail.forEach((pt) => {
+              if (pt.t - lastDotT >= 0.75) {
+                lastDotT = pt.t;
+                ctx.beginPath();
+                ctx.arc(pt.xb * pxPerM, pt.yb * pxPerM, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            });
+            ctx.restore();
+          }
+
+          // 繪製列車 1（上方）與列車 2（下方）
+          drawTopTrain(ctx, pos.x1, Y_TRAIN1, pxPerM, {
+            bodyColor: '#0284c7',
+            darkColor: '#0369a1',
+            accentLight: '#e0f2fe',
+            label: '列車 1',
+            obsLabel: '觀察者 1（向下看）',
+            lookDir: 1,
+          });
+
+          drawTopTrain(ctx, pos.x2, Y_TRAIN2, pxPerM, {
+            bodyColor: '#059669',
+            darkColor: '#047857',
+            accentLight: '#d1fae5',
+            label: '列車 2',
+            obsLabel: '觀察者 2（向上看）',
+            lookDir: -1,
+          });
+
+          // 繪製球（地面陰影 + 本體）
+          const bx = pos.xb * pxPerM;
+          const by = pos.yb * pxPerM;
+          const br = Math.max(5.5, BALL_RADIUS_WORLD * pxPerM);
+
+          ctx.save();
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+          ctx.beginPath();
+          ctx.ellipse(bx + 2, by + 3, br * 0.95, br * 0.72, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const ballGrad = ctx.createRadialGradient(bx - br * 0.3, by - br * 0.3, br * 0.1, bx, by, br);
+          ballGrad.addColorStop(0, '#fdba74');
+          ballGrad.addColorStop(0.45, '#f97316');
+          ballGrad.addColorStop(1, '#c2410c');
+          ctx.fillStyle = ballGrad;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#7c2d12';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.restore();
+
+          // 速度向量分解顯示（v1、vThrow、合向量 v_ball，及 v2）
+          if (state.showVectors) {
+            const vecScale = 0.48 * pxPerM; // 1 m/s -> 0.48m 長度視覺化
+            const v1Px = state.v1 * vecScale;
+            const v2Px = state.v2 * vecScale;
+            const vThrowPx = state.vThrow * vecScale;
+
+            // 列車 1 速度向量
+            if (state.v1 > 0.1) {
+              const startX = (pos.x1 + TRAIN_LEN / 2 + 2.2) * pxPerM;
+              const startY = Y_TRAIN1 * pxPerM;
+              drawArrow(ctx, startX, startY, startX + v1Px, startY, '#0284c7', 2.4);
+              ctx.fillStyle = '#0369a1';
+              ctx.font = '600 11px "IBM Plex Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(`v₁=${state.v1.toFixed(1)}`, startX + v1Px + 5, startY + 4);
+            }
+
+            // 列車 2 速度向量
+            if (state.v2 > 0.1) {
+              const startX = (pos.x2 + TRAIN_LEN / 2 + 2.2) * pxPerM;
+              const startY = Y_TRAIN2 * pxPerM;
+              drawArrow(ctx, startX, startY, startX + v2Px, startY, '#059669', 2.4);
+              ctx.fillStyle = '#047857';
+              ctx.font = '600 11px "IBM Plex Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(`v₂=${state.v2.toFixed(1)}`, startX + v2Px + 5, startY + 4);
+            }
+
+            // 球的速度分量與合向量三角形
+            if (state.v1 > 0.1) {
+              drawArrow(ctx, bx, by, bx + v1Px, by, 'rgba(2, 132, 199, 0.78)', 1.8, true);
+            }
+            drawArrow(ctx, bx, by, bx, by + vThrowPx, 'rgba(217, 119, 6, 0.85)', 1.8, true);
+
+            // 平行四邊形輔助虛線
+            if (state.v1 > 0.1) {
+              ctx.save();
+              ctx.strokeStyle = 'rgba(100, 116, 139, 0.4)';
+              ctx.setLineDash([3, 3]);
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(bx + v1Px, by);
+              ctx.lineTo(bx + v1Px, by + vThrowPx);
+              ctx.moveTo(bx, by + vThrowPx);
+              ctx.lineTo(bx + v1Px, by + vThrowPx);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // 合速度向量
+            drawArrow(ctx, bx, by, bx + v1Px, by + vThrowPx, '#dc2626', 2.6);
+            ctx.save();
+            ctx.fillStyle = '#b91c1c';
+            ctx.font = '600 11px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+            ctx.textAlign = 'left';
+            const vSum = Math.hypot(state.v1, state.vThrow);
+            ctx.fillText(`合速度 ${vSum.toFixed(1)} m/s`, bx + v1Px + 6, by + vThrowPx + 4);
+            ctx.restore();
+          }
+        }
+
+        // ============================================================
+        // 3D 透視投影與近平面裁切（供區域 2 與區域 3 共用）
+        // ============================================================
+        function worldToCam(wx, wy, wz, cam) {
+          // cam.dir = +1 表示觀察者 1（朝 +y 畫面下方看，+x 東方在左側）
+          // cam.dir = -1 表示觀察者 2（朝 -y 畫面上方看，+x 東方在右側）
+          const dx = wx - cam.x;
+          const dy = wy - cam.y;
+          const cz = cam.dir === 1 ? dy : -dy;
+          const cx = cam.dir === 1 ? -dx : dx;
+          const cy = wz - cam.z;
+          return { x: cx, y: cy, z: cz };
+        }
+
+        function clipPolyNear(pts) {
+          if (pts.length < 3) return [];
+          const out = [];
+          for (let i = 0; i < pts.length; i++) {
+            const a = pts[i];
+            const b = pts[(i + 1) % pts.length];
+            const aIn = a.z >= NEAR_CLIP;
+            const bIn = b.z >= NEAR_CLIP;
+            if (aIn && bIn) {
+              out.push(b);
+            } else if (aIn && !bIn) {
+              const t = (NEAR_CLIP - a.z) / (b.z - a.z);
+              out.push({
+                x: a.x + t * (b.x - a.x),
+                y: a.y + t * (b.y - a.y),
+                z: NEAR_CLIP,
+              });
+            } else if (!aIn && bIn) {
+              const t = (NEAR_CLIP - a.z) / (b.z - a.z);
+              out.push({
+                x: a.x + t * (b.x - a.x),
+                y: a.y + t * (b.y - a.y),
+                z: NEAR_CLIP,
+              });
+              out.push(b);
+            }
+          }
+          return out;
+        }
+
+        function clipSegmentNear(a, b) {
+          const aIn = a.z >= NEAR_CLIP;
+          const bIn = b.z >= NEAR_CLIP;
+          if (!aIn && !bIn) return null;
+          if (aIn && bIn) return [a, b];
+          const t = (NEAR_CLIP - a.z) / (b.z - a.z);
+          const inter = {
+            x: a.x + t * (b.x - a.x),
+            y: a.y + t * (b.y - a.y),
+            z: NEAR_CLIP,
+          };
+          return aIn ? [a, inter] : [inter, b];
+        }
+
+        function projectCamPt(p, w, h, f, horizonY) {
+          return {
+            sx: w * 0.5 + (p.x / p.z) * f,
+            sy: horizonY - (p.y / p.z) * f,
+          };
+        }
+
+        function drawWorldPoly(ctx, worldPts, cam, w, h, f, horizonY, fillStyle, strokeStyle = null, lineWidth = 1) {
+          const camPts = worldPts.map((p) => worldToCam(p[0], p[1], p[2], cam));
+          const clipped = clipPolyNear(camPts);
+          if (clipped.length < 3) return;
+          ctx.beginPath();
+          clipped.forEach((cp, idx) => {
+            const sp = projectCamPt(cp, w, h, f, horizonY);
+            if (idx === 0) ctx.moveTo(sp.sx, sp.sy);
+            else ctx.lineTo(sp.sx, sp.sy);
+          });
+          ctx.closePath();
+          if (fillStyle) {
+            ctx.fillStyle = fillStyle;
+            ctx.fill();
+          }
+          if (strokeStyle) {
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = lineWidth;
+            ctx.stroke();
+          }
+        }
+
+        function drawWorldLine(ctx, p1, p2, cam, w, h, f, horizonY, strokeStyle, lineWidth = 1.5) {
+          const c1 = worldToCam(p1[0], p1[1], p1[2], cam);
+          const c2 = worldToCam(p2[0], p2[1], p2[2], cam);
+          const seg = clipSegmentNear(c1, c2);
+          if (!seg) return;
+          const s1 = projectCamPt(seg[0], w, h, f, horizonY);
+          const s2 = projectCamPt(seg[1], w, h, f, horizonY);
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = lineWidth;
+          ctx.beginPath();
+          ctx.moveTo(s1.sx, s1.sy);
+          ctx.lineTo(s2.sx, s2.sy);
+          ctx.stroke();
+        }
+
+        // 建立 3D 長方體的多邊形面列表（含背面剔除與深度值）
+        function collectBoxFaces(x0, x1, y0, y1, z0, z1, colors, cam) {
+          // colors: { top, frontX, backX, nearY, farY }
+          const defs = [
+            {
+              pts: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+              n: [0, 0, 1],
+              fill: colors.top,
+              stroke: colors.stroke,
+            },
+            {
+              pts: [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]],
+              n: [1, 0, 0],
+              fill: colors.frontX,
+              stroke: colors.stroke,
+            },
+            {
+              pts: [[x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]],
+              n: [-1, 0, 0],
+              fill: colors.backX,
+              stroke: colors.stroke,
+            },
+            {
+              pts: [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+              n: [0, -1, 0],
+              fill: cam.dir === 1 ? colors.nearSide : colors.farSide,
+              stroke: colors.stroke,
+            },
+            {
+              pts: [[x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1]],
+              n: [0, 1, 0],
+              fill: cam.dir === 1 ? colors.farSide : colors.nearSide,
+              stroke: colors.stroke,
+            },
+          ];
+
+          const faces = [];
+          defs.forEach((d) => {
+            // 面中心
+            let mx = 0,
+              my = 0,
+              mz = 0;
+            d.pts.forEach((p) => {
+              mx += p[0];
+              my += p[1];
+              mz += p[2];
+            });
+            mx /= 4;
+            my /= 4;
+            mz /= 4;
+
+            // 背面剔除
+            const vx = cam.x - mx;
+            const vy = cam.y - my;
+            const vz = cam.z - mz;
+            const dot = vx * d.n[0] + vy * d.n[1] + vz * d.n[2];
+            if (dot <= 0) return;
+
+            const distSq = vx * vx + vy * vy + vz * vz;
+            faces.push({ pts: d.pts, fill: d.fill, stroke: d.stroke, distSq });
+          });
+          return faces;
+        }
+
+        function drawOppositeTrain3D(ctx, trainX, trainY, cam, w, h, f, horizonY, theme) {
+          const halfL = TRAIN_LEN / 2;
+          const halfW = TRAIN_W / 2;
+          const xBack = trainX - halfL;
+          const xFront = trainX + halfL;
+          const yMin = trainY - halfW;
+          const yMax = trainY + halfW;
+          const bayHalf = 2.6;
+
+          const faces = [];
+
+          // 1. 底盤（車輪與轉向架基座 z: 0.15 ~ 0.65）
+          faces.push(
+            ...collectBoxFaces(
+              xBack + 0.3,
+              xFront - 0.3,
+              yMin + 0.25,
+              yMax - 0.25,
+              0.15,
+              0.65,
+              {
+                top: '#334155',
+                frontX: '#1e293b',
+                backX: '#1e293b',
+                nearSide: '#334155',
+                farSide: '#1e293b',
+                stroke: '#0f172a',
+              },
+              cam
+            )
+          );
+
+          // 2. 後半節車廂（xBack 到 trainX - bayHalf）
+          faces.push(
+            ...collectBoxFaces(
+              xBack,
+              trainX - bayHalf,
+              yMin,
+              yMax,
+              0.65,
+              2.85,
+              {
+                top: theme.roof,
+                frontX: theme.endCap,
+                backX: theme.endCap,
+                nearSide: theme.side,
+                farSide: theme.dark,
+                stroke: theme.stroke,
+              },
+              cam
+            )
+          );
+
+          // 3. 中央開放觀測平台地板（z: 0.65 ~ 0.85）
+          faces.push(
+            ...collectBoxFaces(
+              trainX - bayHalf,
+              trainX + bayHalf,
+              yMin,
+              yMax,
+              0.65,
+              0.85,
+              {
+                top: theme.deck,
+                frontX: theme.dark,
+                backX: theme.dark,
+                nearSide: theme.side,
+                farSide: theme.dark,
+                stroke: theme.stroke,
+              },
+              cam
+            )
+          );
+
+          // 4. 前半節車廂（trainX + bayHalf 到 xFront）
+          faces.push(
+            ...collectBoxFaces(
+              trainX + bayHalf,
+              xFront,
+              yMin,
+              yMax,
+              0.65,
+              2.85,
+              {
+                top: theme.roof,
+                frontX: theme.endCap,
+                backX: theme.endCap,
+                nearSide: theme.side,
+                farSide: theme.dark,
+                stroke: theme.stroke,
+              },
+              cam
+            )
+          );
+
+          // 5. 流線型車頭（xFront 到 xFront + 2.2）
+          const noseTipX = xFront + 2.2;
+          const nosePts = [
+            // 上斜面
+            {
+              pts: [
+                [xFront, yMin, 2.85],
+                [xFront, yMax, 2.85],
+                [noseTipX, yMax - 0.55, 0.85],
+                [noseTipX, yMin + 0.55, 0.85],
+              ],
+              n: [0.7, 0, 0.7],
+              fill: theme.noseTop,
+              stroke: theme.stroke,
+            },
+            // 近側車頭斜面
+            {
+              pts: [
+                [xFront, cam.dir === 1 ? yMin : yMax, 0.65],
+                [noseTipX, cam.dir === 1 ? yMin + 0.55 : yMax - 0.55, 0.85],
+                [xFront, cam.dir === 1 ? yMin : yMax, 2.85],
+              ],
+              n: [0.3, cam.dir === 1 ? -0.95 : 0.95, 0],
+              fill: theme.side,
+              stroke: theme.stroke,
+            },
+            // 遠側車頭斜面
+            {
+              pts: [
+                [xFront, cam.dir === 1 ? yMax : yMin, 0.65],
+                [xFront, cam.dir === 1 ? yMax : yMin, 2.85],
+                [noseTipX, cam.dir === 1 ? yMax - 0.55 : yMin + 0.55, 0.85],
+              ],
+              n: [0.3, cam.dir === 1 ? 0.95 : -0.95, 0],
+              fill: theme.dark,
+              stroke: theme.stroke,
+            },
+          ];
+          nosePts.forEach((np) => {
+            let mx = 0,
+              my = 0,
+              mz = 0;
+            np.pts.forEach((p) => {
+              mx += p[0];
+              my += p[1];
+              mz += p[2];
+            });
+            mx /= np.pts.length;
+            my /= np.pts.length;
+            mz /= np.pts.length;
+            const vx = cam.x - mx;
+            const vy = cam.y - my;
+            const vz = cam.z - mz;
+            if (vx * np.n[0] + vy * np.n[1] + vz * np.n[2] > 0) {
+              faces.push({
+                pts: np.pts,
+                fill: np.fill,
+                stroke: np.stroke,
+                distSq: vx * vx + vy * vy + vz * vz,
+              });
+            }
+          });
+
+          // 依距離由遠到近繪製所有面
+          faces.sort((a, b) => b.distSq - a.distSq);
+          faces.forEach((face) => {
+            drawWorldPoly(ctx, face.pts, cam, w, h, f, horizonY, face.fill, face.stroke, 1);
+          });
+
+          // 車廂側面色帶與窗戶（畫在面對觀察者的那一側 yNear）
+          const yNear = cam.dir === 1 ? yMin - 0.02 : yMax + 0.02;
+          // 白色腰線
+          drawWorldPoly(
+            ctx,
+            [
+              [xBack + 0.3, yNear, 1.35],
+              [trainX - bayHalf - 0.1, yNear, 1.35],
+              [trainX - bayHalf - 0.1, yNear, 1.52],
+              [xBack + 0.3, yNear, 1.52],
+            ],
+            cam,
+            w,
+            h,
+            f,
+            horizonY,
+            'rgba(255,255,255,0.85)'
+          );
+          drawWorldPoly(
+            ctx,
+            [
+              [trainX + bayHalf + 0.1, yNear, 1.35],
+              [xFront - 0.2, yNear, 1.35],
+              [xFront - 0.2, yNear, 1.52],
+              [trainX + bayHalf + 0.1, yNear, 1.52],
+            ],
+            cam,
+            w,
+            h,
+            f,
+            horizonY,
+            'rgba(255,255,255,0.85)'
+          );
+
+          // 車窗
+          const winRanges = [
+            [xBack + 0.8, xBack + 2.6],
+            [xBack + 3.1, xBack + 4.9],
+            [trainX + bayHalf + 0.6, trainX + bayHalf + 2.4],
+            [trainX + bayHalf + 2.9, trainX + bayHalf + 4.7],
+          ];
+          winRanges.forEach(([wx0, wx1]) => {
+            drawWorldPoly(
+              ctx,
+              [
+                [wx0, yNear, 1.72],
+                [wx1, yNear, 1.72],
+                [wx1, yNear, 2.45],
+                [wx0, yNear, 2.45],
+              ],
+              cam,
+              w,
+              h,
+              f,
+              horizonY,
+              '#0f172a',
+              'rgba(255,255,255,0.4)',
+              1
+            );
+          });
+
+          // 車頭駕駛窗
+          drawWorldPoly(
+            ctx,
+            [
+              [xFront + 0.2, yMin + 0.25, 2.55],
+              [xFront + 0.2, yMax - 0.25, 2.55],
+              [xFront + 1.25, yMax - 0.45, 1.65],
+              [xFront + 1.25, yMin + 0.45, 1.65],
+            ],
+            cam,
+            w,
+            h,
+            f,
+            horizonY,
+            '#0f172a'
+          );
+
+          // 繪製站在中央開放平台的對面觀察者
+          const obsCam = worldToCam(trainX, trainY, 1.5, cam);
+          if (obsCam.z > NEAR_CLIP) {
+            const pFeet = projectCamPt(worldToCam(trainX, trainY, 0.85, cam), w, h, f, horizonY);
+            const pHead = projectCamPt(worldToCam(trainX, trainY, 2.25, cam), w, h, f, horizonY);
+            const figH = Math.max(8, pFeet.sy - pHead.sy);
+            const headR = figH * 0.16;
+
+            ctx.save();
+            // 身體
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.roundRect(pFeet.sx - headR * 1.15, pHead.sy + headR * 2.1, headR * 2.3, figH * 0.62, 4);
+            ctx.fill();
+
+            // 高對比背心色帶
+            ctx.fillStyle = theme.side;
+            ctx.fillRect(pFeet.sx - headR * 0.85, pHead.sy + headR * 2.3, headR * 1.7, figH * 0.34);
+
+            // 頭部
+            ctx.fillStyle = '#fde68a';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(pHead.sx, pHead.sy + headR, headR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 觀察者標記文字
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '700 12px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(theme.obsText, pHead.sx, pHead.sy - 8);
+            ctx.restore();
+          }
+
+          // 中央平台近側安全欄杆
+          drawWorldLine(
+            ctx,
+            [trainX - bayHalf, yNear, 1.38],
+            [trainX + bayHalf, yNear, 1.38],
+            cam,
+            w,
+            h,
+            f,
+            horizonY,
+            '#e2e8f0',
+            2.2
+          );
+          for (let px = trainX - bayHalf; px <= trainX + bayHalf + 0.01; px += 1.3) {
+            drawWorldLine(
+              ctx,
+              [px, yNear, 0.85],
+              [px, yNear, 1.38],
+              cam,
+              w,
+              h,
+              f,
+              horizonY,
+              '#cbd5e1',
+              1.8
+            );
+          }
+
+          // 車廂編號與「車頭」指標
+          const labelCam = worldToCam(trainX - bayHalf - 2.6, yNear, 1.05, cam);
+          if (labelCam.z > NEAR_CLIP) {
+            const lp = projectCamPt(labelCam, w, h, f, horizonY);
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '700 12px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(theme.trainText, lp.sx, lp.sy);
+            ctx.restore();
+          }
+        }
+
+        function drawBall3D(ctx, xb, yb, cam, w, h, f, horizonY) {
+          const ballCam = worldToCam(xb, yb, BALL_Z, cam);
+          if (ballCam.z <= NEAR_CLIP) return false;
+
+          // 地面陰影
+          const shadowCam = worldToCam(xb, yb, 0.02, cam);
+          if (shadowCam.z > NEAR_CLIP) {
+            const spShadow = projectCamPt(shadowCam, w, h, f, horizonY);
+            const rShadow = Math.max(2, (BALL_RADIUS_WORLD / shadowCam.z) * f);
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+            ctx.beginPath();
+            ctx.ellipse(spShadow.sx, spShadow.sy, rShadow * 1.15, rShadow * 0.42, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // 球體本體
+          const sp = projectCamPt(ballCam, w, h, f, horizonY);
+          const rPx = Math.max(3, (BALL_RADIUS_WORLD / ballCam.z) * f);
+          ctx.save();
+          const grad = ctx.createRadialGradient(
+            sp.sx - rPx * 0.32,
+            sp.sy - rPx * 0.32,
+            rPx * 0.1,
+            sp.sx,
+            sp.sy,
+            rPx
+          );
+          grad.addColorStop(0, '#fed7aa');
+          grad.addColorStop(0.42, '#f97316');
+          grad.addColorStop(1, '#9a3412');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(sp.sx, sp.sy, rPx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#7c2d12';
+          ctx.lineWidth = Math.max(1, rPx * 0.06);
+          ctx.stroke();
+          ctx.restore();
+          return true;
+        }
+
+        function drawTrail3D(ctx, cam, w, h, f, horizonY) {
+          if (!state.showTrail || state.trail.length < 2) return;
+          ctx.save();
+          for (let i = 1; i < state.trail.length; i++) {
+            const p0 = state.trail[i - 1];
+            const p1 = state.trail[i];
+            // 在「該觀察者當前座標系」下呈現過去軌跡：
+            // 需把歷史點換算到相對於當下攝影機位置，或使用當時相對座標 (xb_i - x_obs_i) + cam.x
+            const xObs0 = cam.dir === 1 ? p0.x1 : p0.x2;
+            const xObs1 = cam.dir === 1 ? p1.x1 : p1.x2;
+            const relX0 = cam.x + (p0.xb - xObs0);
+            const relX1 = cam.x + (p1.xb - xObs1);
+
+            const c0 = worldToCam(relX0, p0.yb, BALL_Z, cam);
+            const c1 = worldToCam(relX1, p1.yb, BALL_Z, cam);
+            const seg = clipSegmentNear(c0, c1);
+            if (!seg) continue;
+
+            const s0 = projectCamPt(seg[0], w, h, f, horizonY);
+            const s1 = projectCamPt(seg[1], w, h, f, horizonY);
+            ctx.strokeStyle = 'rgba(234, 88, 12, 0.55)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(s0.sx, s0.sy);
+            ctx.lineTo(s1.sx, s1.sy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        function renderObserverView(canvas, obsIndex) {
+          const { ctx, w, h } = syncCanvasSize(canvas);
+          const pos = getPositionsAt(state.t);
+
+          const isObs1 = obsIndex === 1;
+          const cam = {
+            x: isObs1 ? pos.x1 : pos.x2,
+            y: isObs1 ? Y_TRAIN1 : Y_TRAIN2,
+            z: EYE_Z,
+            dir: isObs1 ? 1 : -1,
+          };
+          const otherX = isObs1 ? pos.x2 : pos.x1;
+          const otherY = isObs1 ? Y_TRAIN2 : Y_TRAIN1;
+
+          const f = w * 0.72;
+          const horizonY = h * 0.42;
+
+          // 1. 天空與地面基底
+          const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+          skyGrad.addColorStop(0, '#cbe4f9');
+          skyGrad.addColorStop(1, '#eef5fb');
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(0, 0, w, horizonY);
+
+          const groundGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+          groundGrad.addColorStop(0, '#dbe2ea');
+          groundGrad.addColorStop(1, '#cbd5e1');
+          ctx.fillStyle = groundGrad;
+          ctx.fillRect(0, horizonY, w, h - horizonY);
+
+          // 地平線
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, horizonY);
+          ctx.lineTo(w, horizonY);
+          ctx.stroke();
+
+          // 2. 地面透視軌道與距離標記（涵蓋攝影機左右 ±95m）
+          const xMin = Math.floor((cam.x - 95) / 4) * 4;
+          const xMax = Math.ceil((cam.x + 95) / 4) * 4;
+
+          // 對面列車道碴帶
+          drawWorldPoly(
+            ctx,
+            [
+              [xMin, otherY - 2.3, 0],
+              [xMax, otherY - 2.3, 0],
+              [xMax, otherY + 2.3, 0],
+              [xMin, otherY + 2.3, 0],
+            ],
+            cam,
+            w,
+            h,
+            f,
+            horizonY,
+            '#e2e8f0'
+          );
+
+          // 中間地面速度參考橫條（每隔 4m 一條，讓地面移動感極度清晰）
+          for (let xm = xMin; xm <= xMax; xm += 4) {
+            const isMajor = ((xm % 12) + 12) % 12 === 0;
+            // 對面軌道的枕木
+            drawWorldLine(
+              ctx,
+              [xm, otherY - 1.4, 0],
+              [xm, otherY + 1.4, 0],
+              cam,
+              w,
+              h,
+              f,
+              horizonY,
+              '#94a3b8',
+              isMajor ? 2 : 1.2
+            );
+            // 中央廣場地面刻線
+            drawWorldLine(
+              ctx,
+              [xm, 16, 0],
+              [xm, 24, 0],
+              cam,
+              w,
+              h,
+              f,
+              horizonY,
+              isMajor ? '#64748b' : '#b8c4d0',
+              isMajor ? 1.8 : 1
+            );
+          }
+
+          // 對面雙鋼軌
+          drawWorldLine(ctx, [xMin, otherY - 0.82, 0.02], [xMax, otherY - 0.82, 0.02], cam, w, h, f, horizonY, '#475569', 2);
+          drawWorldLine(ctx, [xMin, otherY + 0.82, 0.02], [xMax, otherY + 0.82, 0.02], cam, w, h, f, horizonY, '#475569', 2);
+
+          // 3. 遠處鐵道電桿與里程牌（位於對面軌道外側，證明背景大地是否靜止）
+          const farSceneryY = isObs1 ? 36.5 : 3.5;
+          for (let xm = Math.floor((cam.x - 100) / 12) * 12; xm <= cam.x + 100; xm += 12) {
+            drawWorldLine(ctx, [xm, farSceneryY, 0], [xm, farSceneryY, 5.2], cam, w, h, f, horizonY, '#64748b', 2.2);
+            drawWorldLine(
+              ctx,
+              [xm - 0.7, farSceneryY, 4.8],
+              [xm + 0.7, farSceneryY, 4.8],
+              cam,
+              w,
+              h,
+              f,
+              horizonY,
+              '#475569',
+              2
+            );
+            // 里程牌小方塊
+            const signCam = worldToCam(xm, farSceneryY, 2.3, cam);
+            if (signCam.z > NEAR_CLIP) {
+              const sp = projectCamPt(signCam, w, h, f, horizonY);
+              const size = Math.max(4, (0.7 / signCam.z) * f);
+              ctx.fillStyle = '#ffffff';
+              ctx.strokeStyle = '#475569';
+              ctx.lineWidth = 1;
+              ctx.fillRect(sp.sx - size * 0.7, sp.sy - size * 0.45, size * 1.4, size * 0.9);
+              ctx.strokeRect(sp.sx - size * 0.7, sp.sy - size * 0.45, size * 1.4, size * 0.9);
+              if (size > 11) {
+                ctx.fillStyle = '#0f172a';
+                ctx.font = '600 9px "IBM Plex Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`${xm}m`, sp.sx, sp.sy);
+              }
+            }
+          }
+
+          // 4. 決定「球」與「對面列車」的前後深度順序
+          const czBall = isObs1 ? pos.yb - cam.y : cam.y - pos.yb;
+          const czTrainNear = (isObs1 ? otherY - cam.y : cam.y - otherY) - TRAIN_W / 2;
+
+          const otherTheme = isObs1
+            ? {
+                side: '#059669',
+                dark: '#047857',
+                roof: '#10b981',
+                endCap: '#065f46',
+                deck: '#a7f3d0',
+                noseTop: '#34d399',
+                stroke: '#064e3b',
+                trainText: '列車 2',
+                obsText: '觀察者 2',
+              }
+            : {
+                side: '#0284c7',
+                dark: '#0369a1',
+                roof: '#38bdf8',
+                endCap: '#075985',
+                deck: '#bae6fd',
+                noseTop: '#7dd3fc',
+                stroke: '#0c4a6e',
+                trainText: '列車 1',
+                obsText: '觀察者 1',
+              };
+
+          if (czBall >= czTrainNear) {
+            drawTrail3D(ctx, cam, w, h, f, horizonY);
+            drawBall3D(ctx, pos.xb, pos.yb, cam, w, h, f, horizonY);
+            drawOppositeTrain3D(ctx, otherX, otherY, cam, w, h, f, horizonY, otherTheme);
+          } else {
+            drawOppositeTrain3D(ctx, otherX, otherY, cam, w, h, f, horizonY, otherTheme);
+            drawTrail3D(ctx, cam, w, h, f, horizonY);
+            drawBall3D(ctx, pos.xb, pos.yb, cam, w, h, f, horizonY);
+          }
+
+          // 5. 自身列車前景欄杆（固定在畫面底部，提醒使用者自身所在的參考系）
+          const ownColor = isObs1 ? '#0369a1' : '#047857';
+          const ownDeck = isObs1 ? '#e0f2fe' : '#d1fae5';
+          const railY = h - 22;
+
+          ctx.save();
+          ctx.fillStyle = ownDeck;
+          ctx.fillRect(0, h - 14, w, 14);
+          ctx.strokeStyle = ownColor;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, railY);
+          ctx.lineTo(w, railY);
+          ctx.stroke();
+
+          // 前景欄杆立柱
+          ctx.lineWidth = 2.5;
+          for (let px = w * 0.12; px <= w * 0.88 + 1; px += w * 0.19) {
+            ctx.beginPath();
+            ctx.moveTo(px, railY);
+            ctx.lineTo(px, h);
+            ctx.stroke();
+          }
+
+          // 畫面中央準心刻線（輔助判斷球是否偏左或偏右）
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.5, 10);
+          ctx.lineTo(w * 0.5, h - 26);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 方向提示文字（左／右與車頭前進側一致）
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+          ctx.font = '600 11px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+          ctx.textBaseline = 'bottom';
+          if (isObs1) {
+            ctx.textAlign = 'left';
+            ctx.fillText('← 列車前進側（車頭方向）', 10, railY - 6);
+            ctx.textAlign = 'right';
+            ctx.fillText('車尾方向 →', w - 10, railY - 6);
+          } else {
+            ctx.textAlign = 'left';
+            ctx.fillText('← 車尾方向', 10, railY - 6);
+            ctx.textAlign = 'right';
+            ctx.fillText('列車前進側（車頭方向） →', w - 10, railY - 6);
+          }
+
+          // 若觀察者 2 視角中球已飛越過觀察者 2 平面，給出清楚提示
+          if (!isObs1 && czBall <= NEAR_CLIP) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.font = '600 12px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillText('球已通過觀察者 2 位置後方', w * 0.5, 12);
+          }
+          ctx.restore();
+        }
+
+        // ============================================================
+        // 主動畫迴圈與互動控制
+        // ============================================================
+        function renderAll() {
+          renderTopView();
+          renderObserverView(canvasObs1, 1);
+          renderObserverView(canvasObs2, 2);
+        }
+
+        function resetToIdle() {
+          state.t = 0;
+          state.status = 'idle';
+          const p0 = getPositionsAt(0);
+          state.trail = [{ t: 0, ...p0 }];
+          updateReadouts();
+          renderAll();
+        }
+
+        function startSimulation() {
+          state.t = 0;
+          state.status = 'running';
+          state.lastFrameMs = performance.now();
+          const p0 = getPositionsAt(0);
+          state.trail = [{ t: 0, ...p0 }];
+          updateReadouts();
+          renderAll();
+        }
+
+        function tick(nowMs) {
+          if (state.status === 'running') {
+            const dt = Math.min(0.05, Math.max(0, (nowMs - state.lastFrameMs) / 1000));
+            state.lastFrameMs = nowMs;
+            state.t += dt;
+
+            const pos = getPositionsAt(state.t);
+            const last = state.trail[state.trail.length - 1];
+            if (!last || Math.hypot(pos.xb - last.xb, pos.yb - last.yb) > 0.25) {
+              state.trail.push({ t: state.t, ...pos });
+            }
+
+            // 檢查是否到達俯視圖最右端（或球飛出畫面下方且兩車靜止）
+            const worldW = getWorldWidthTop(
+              canvasTop.parentElement.clientWidth || 1000,
+              canvasTop.parentElement.clientHeight || 380
+            );
+            const maxLeadX = Math.max(pos.x1, pos.x2) + TRAIN_LEN / 2 + 2.2;
+            const bothStopped = state.v1 < 0.05 && state.v2 < 0.05;
+
+            if (maxLeadX >= worldW - 1.5 || (bothStopped && pos.yb >= WORLD_H - 1)) {
+              state.status = 'finished';
+            }
+
+            updateReadouts();
+            renderAll();
+          } else {
+            state.lastFrameMs = nowMs;
+          }
+          requestAnimationFrame(tick);
+        }
+
+        // 事件綁定
+        function handleSliderChange() {
+          state.v1 = parseFloat(sliderV1.value);
+          state.v2 = parseFloat(sliderV2.value);
+          state.vThrow = parseFloat(sliderVBall.value);
+          if (state.status !== 'idle') {
+            resetToIdle();
+          } else {
+            updateReadouts();
+            renderAll();
+          }
+        }
+
+        sliderV1.addEventListener('input', handleSliderChange);
+        sliderV2.addEventListener('input', handleSliderChange);
+        sliderVBall.addEventListener('input', handleSliderChange);
+
+        chkVectors.addEventListener('change', () => {
+          state.showVectors = chkVectors.checked;
+          renderAll();
+        });
+
+        chkTrail.addEventListener('change', () => {
+          state.showTrail = chkTrail.checked;
+          renderAll();
+        });
+
+        btnStart.addEventListener('click', startSimulation);
+
+        btnPause.addEventListener('click', () => {
+          if (state.status === 'running') {
+            state.status = 'paused';
+            updateReadouts();
+          } else if (state.status === 'paused') {
+            state.status = 'running';
+            state.lastFrameMs = performance.now();
+            updateReadouts();
+          }
+        });
+
+        btnReset.addEventListener('click', resetToIdle);
+
+        // 視窗縮放監聽，確保三個畫布永遠銳利
+        const ro = new ResizeObserver(() => {
+          renderAll();
+        });
+        ro.observe(canvasTop.parentElement);
+        ro.observe(canvasObs1.parentElement);
+        ro.observe(canvasObs2.parentElement);
+
+        // 初始化
+        resetToIdle();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>
