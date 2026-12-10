@@ -429,6 +429,22 @@
         }
       }
     </style>
+      <!-- 2. 偵測 ?embed=1（放在 <head>，在 body 與 canvas 載入前就先標記） -->
+      <script>
+        if (new URLSearchParams(window.location.search).get('embed') === '1') {
+          document.documentElement.classList.add('embed-mode');
+        }
+      </script>
+    
+      <!-- 3. 對應的精簡樣式（改用 html.embed-mode） -->
+      <style>
+        html.embed-mode header {
+          display: none;
+        }
+        html.embed-mode .main-container {
+          padding: 8px;
+        }
+      </style>
   </head>
   <body>
     <main class="app-shell">
