@@ -284,34 +284,6 @@
         outline-offset: 4px;
       }
 
-      .metrics-strip {
-        border-top: 1px solid var(--border-hairline);
-        border-bottom: 1px solid var(--border-hairline);
-        padding: 9px 0;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px 12px;
-      }
-
-      .metric-item {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-
-      .metric-label {
-        font-size: 11px;
-        color: var(--text-muted);
-      }
-
-      .metric-val {
-        font-family: var(--font-mono);
-        font-variant-numeric: tabular-nums;
-        font-size: 12.5px;
-        font-weight: 600;
-        color: var(--text-primary);
-      }
-
       .options-row {
         display: flex;
         align-items: center;
@@ -429,22 +401,6 @@
         }
       }
     </style>
-      <!-- 2. 偵測 ?embed=1（放在 <head>，在 body 與 canvas 載入前就先標記） -->
-      <script>
-        if (new URLSearchParams(window.location.search).get('embed') === '1') {
-          document.documentElement.classList.add('embed-mode');
-        }
-      </script>
-    
-      <!-- 3. 對應的精簡樣式（改用 html.embed-mode） -->
-      <style>
-        html.embed-mode header {
-          display: none;
-        }
-        html.embed-mode .main-container {
-          padding: 8px;
-        }
-      </style>
   </head>
   <body>
     <main class="app-shell">
@@ -630,10 +586,6 @@
         const valV2 = document.getElementById('valV2');
         const valVBall = document.getElementById('valVBall');
 
-        const metricBallSpeed = document.getElementById('metricBallSpeed');
-        const metricBallAngle = document.getElementById('metricBallAngle');
-        const metricRelTrain = document.getElementById('metricRelTrain');
-        const metricRelState = document.getElementById('metricRelState');
         const elapsedTimeEl = document.getElementById('elapsedTime');
         const simStatusText = document.getElementById('simStatusText');
         const metaObs1 = document.getElementById('metaObs1');
@@ -685,23 +637,6 @@
           valV1.textContent = `${state.v1.toFixed(1)} m/s`;
           valV2.textContent = `${state.v2.toFixed(1)} m/s`;
           valVBall.textContent = `${state.vThrow.toFixed(1)} m/s`;
-
-          const vMag = Math.hypot(state.v1, state.vThrow);
-          const angleDeg = (Math.atan2(state.vThrow, state.v1) * 180) / Math.PI;
-          metricBallSpeed.textContent = `${vMag.toFixed(2)} m/s`;
-          metricBallAngle.textContent = `${angleDeg.toFixed(1)}°`;
-
-          const dv = state.v1 - state.v2;
-          const sign = dv > 0 ? '+' : '';
-          metricRelTrain.textContent = `${sign}${dv.toFixed(1)} m/s`;
-
-          if (Math.abs(dv) < 0.05) {
-            metricRelState.textContent = '兩車等速同行';
-          } else if (dv > 0) {
-            metricRelState.textContent = '列車 1 較快';
-          } else {
-            metricRelState.textContent = '列車 2 較快';
-          }
 
           elapsedTimeEl.textContent = `t = ${state.t.toFixed(2)} s`;
 
