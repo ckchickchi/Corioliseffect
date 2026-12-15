@@ -1,0 +1,2263 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>地球科氏力立體模擬</title>
+    <meta
+      name="description"
+      content="將圓盤旋轉科氏力轉化成立體地球緯度變化的互動模擬網頁，支援東西向與南北向風場及分量分解。"
+    />
+    <meta property="og:title" content="地球科氏力立體模擬" />
+    <meta
+      property="og:description"
+      content="將圓盤旋轉科氏力轉化成立體地球緯度變化的互動模擬網頁，支援東西向與南北向風場及分量分解。"
+    />
+    <meta property="og:type" content="website" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-canvas: #f6f8fb;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f1f5f9;
+        --border-hairline: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --accent-wind: #0284c7;
+        --accent-wind-dark: #0369a1;
+        --accent-coriolis: #dc2626;
+        --accent-coriolis-dark: #b91c1c;
+        --accent-disk: #d97706;
+        --accent-disk-dark: #b45309;
+        --focus-ring: rgba(2, 132, 199, 0.35);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background-color: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: "Plus Jakarta Sans", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei",
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.5;
+      }
+
+      .app-shell {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 410px;
+        height: 100vh;
+        height: 100dvh;
+        width: 100%;
+        overflow: hidden;
+      }
+
+      /* Left Interactive Stage */
+      .stage-pane {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        background: radial-gradient(circle at 50% 48%, #ffffff 0%, #f1f5f9 100%);
+        border-right: 1px solid var(--border-hairline);
+        overflow: hidden;
+        user-select: none;
+      }
+
+      .stage-toolbar {
+        position: relative;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 20px;
+        flex-wrap: wrap;
+        flex-shrink: 0;
+      }
+
+      .legend-strip {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px 18px;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        white-space: nowrap;
+      }
+
+      .legend-swatch {
+        display: inline-block;
+        width: 20px;
+        height: 3px;
+        border-radius: 2px;
+      }
+
+      .legend-swatch--wind {
+        background-color: var(--accent-wind);
+      }
+
+      .legend-swatch--coriolis {
+        background-color: var(--accent-coriolis);
+      }
+
+      .legend-swatch--disk {
+        height: 10px;
+        width: 16px;
+        border-radius: 50%;
+        background-color: rgba(217, 119, 6, 0.22);
+        border: 1.5px solid var(--accent-disk);
+      }
+
+      .legend-swatch--ground {
+        background-color: var(--text-primary);
+        height: 2px;
+      }
+
+      .legend-swatch--zenith {
+        width: 20px;
+        height: 0;
+        border-top: 2px dashed var(--text-secondary);
+      }
+
+      .camera-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .segmented-group {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px;
+        background-color: #e8eef5;
+        border-radius: 8px;
+        gap: 2px;
+      }
+
+      .segmented-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 5px 11px;
+        min-height: 30px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .segmented-btn:hover {
+        color: var(--text-primary);
+      }
+
+      .segmented-btn.is-active {
+        background-color: var(--bg-surface);
+        color: var(--text-primary);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      }
+
+      .segmented-btn:focus-visible,
+      .preset-btn:focus-visible,
+      .mode-btn:focus-visible,
+      .toggle-btn:focus-visible {
+        outline: 2px solid var(--accent-wind);
+        outline-offset: 2px;
+      }
+
+      .toggle-btn {
+        appearance: none;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 6px 12px;
+        min-height: 34px;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+      }
+
+      .toggle-btn:hover {
+        border-color: var(--text-secondary);
+        color: var(--text-primary);
+      }
+
+      .toggle-btn.is-active {
+        background-color: #fffbeb;
+        border-color: var(--accent-disk);
+        color: var(--accent-disk-dark);
+      }
+
+      .canvas-wrap {
+        position: relative;
+        flex: 1 1 0;
+        min-height: 0;
+        width: 100%;
+      }
+
+      #earthCanvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+
+      .stage-footer-hint {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 20px 10px;
+        font-size: 12px;
+        color: var(--text-muted);
+        border-top: 1px solid rgba(226, 232, 240, 0.7);
+        background: rgba(248, 250, 252, 0.75);
+        flex-shrink: 0;
+      }
+
+      .stage-footer-hint strong {
+        color: var(--text-secondary);
+        font-weight: 600;
+      }
+
+      /* Right Control & Concept Deck */
+      .control-pane {
+        background-color: var(--bg-surface);
+        height: 100%;
+        min-height: 0;
+        padding: 14px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        overflow-y: auto;
+      }
+
+      .deck-header {
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .deck-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text-primary);
+        text-wrap: balance;
+      }
+
+      .deck-subtitle {
+        margin: 2px 0 0;
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+
+      .control-section {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding-bottom: 11px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .control-section:last-child {
+        padding-bottom: 0;
+        border-bottom: none;
+      }
+
+      .section-heading {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .section-label {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .mono-value {
+        font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .latitude-readout {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--accent-wind-dark);
+      }
+
+      /* Mode Selector */
+      .mode-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .mode-btn {
+        appearance: none;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 7px 10px;
+        min-height: 36px;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .mode-btn:hover {
+        border-color: var(--accent-wind);
+        color: var(--text-primary);
+      }
+
+      .mode-btn.is-active {
+        background-color: var(--accent-wind);
+        border-color: var(--accent-wind);
+        color: #ffffff;
+      }
+
+      .submode-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 0;
+      }
+
+      .submode-caption {
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+
+      /* Slider */
+      .slider-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 7px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #cbd5e1 0%, #94a3b8 50%, #cbd5e1 100%);
+        outline: none;
+        cursor: pointer;
+        margin: 5px 0;
+      }
+
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--accent-wind);
+        border: 3px solid #ffffff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
+        cursor: grab;
+        transition: transform 120ms ease;
+      }
+
+      input[type="range"]::-webkit-slider-thumb:hover {
+        transform: scale(1.08);
+      }
+
+      input[type="range"]::-moz-range-thumb {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--accent-wind);
+        border: 3px solid #ffffff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
+        cursor: grab;
+      }
+
+      input[type="range"]:focus-visible {
+        box-shadow: 0 0 0 4px var(--focus-ring);
+      }
+
+      .slider-ticks {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .preset-row {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 5px;
+        margin-top: 2px;
+      }
+
+      .preset-btn {
+        appearance: none;
+        border: 1px solid var(--border-hairline);
+        background-color: var(--bg-subtle);
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 4px;
+        min-height: 29px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+
+      .preset-btn:hover {
+        background-color: #e2e8f0;
+        color: var(--text-primary);
+      }
+
+      .preset-btn.is-active {
+        background-color: #e0f2fe;
+        border-color: #7dd3fc;
+        color: var(--accent-wind-dark);
+      }
+
+      /* Vector Readout Table */
+      .vector-list {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .vector-row {
+        display: grid;
+        grid-template-columns: 26px 1fr auto;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 9px;
+        border-radius: 6px;
+        background-color: #f8fafc;
+        border: 1px solid var(--border-hairline);
+        font-size: 12.5px;
+      }
+
+      .vector-sample {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .vector-name {
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .vector-dir {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-left: 5px;
+        font-weight: 400;
+      }
+
+      .vector-mag {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 12.5px;
+        font-weight: 600;
+        text-align: right;
+      }
+
+      .vector-mag--wind {
+        color: var(--accent-wind-dark);
+      }
+
+      .vector-mag--coriolis {
+        color: var(--accent-coriolis-dark);
+      }
+
+      /* Top-Down Rotating Disk Analogy */
+      .analogy-grid {
+        display: grid;
+        grid-template-columns: 122px 1fr;
+        gap: 12px;
+        align-items: center;
+      }
+
+      #diskCanvas {
+        display: block;
+        width: 122px;
+        height: 122px;
+        border-radius: 8px;
+        background-color: #f8fafc;
+        border: 1px solid var(--border-hairline);
+      }
+
+      .insight-copy {
+        font-size: 12px;
+        color: var(--text-secondary);
+        line-height: 1.48;
+      }
+
+      .insight-copy p {
+        margin: 0 0 4px;
+      }
+
+      .insight-copy p:last-child {
+        margin-bottom: 0;
+      }
+
+      .formula-line {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 11.5px;
+        color: var(--text-primary);
+        background-color: var(--bg-subtle);
+        padding: 3px 7px;
+        border-radius: 5px;
+        display: inline-block;
+        margin-top: 2px;
+      }
+
+      @media (max-width: 1024px) {
+        .app-shell {
+          grid-template-columns: 1fr;
+          grid-template-rows: minmax(420px, 60vh) auto;
+          height: auto;
+          min-height: 100vh;
+          overflow: visible;
+        }
+
+        .stage-pane {
+          border-right: none;
+          border-bottom: 1px solid var(--border-hairline);
+        }
+
+        .control-pane {
+          overflow-y: visible;
+          height: auto;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .stage-toolbar {
+          padding: 12px 16px;
+        }
+        .control-pane {
+          padding: 18px 16px;
+        }
+        .analogy-grid {
+          grid-template-columns: 1fr;
+        }
+        #diskCanvas {
+          margin: 0 auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app-shell">
+      <!-- Left Interactive 3D Earth Stage -->
+      <section class="stage-pane" aria-label="立體地球科氏力互動模擬視窗">
+        <div class="stage-toolbar">
+          <div class="legend-strip">
+            <span class="legend-item">
+              <span class="legend-swatch legend-swatch--wind"></span>
+              <span>風向（實線總量 / 虛線分量）</span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-swatch legend-swatch--coriolis"></span>
+              <span>科氏力（實線總量 / 虛線分量）</span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-swatch legend-swatch--disk"></span>
+              <span>旋轉圓盤</span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-swatch legend-swatch--ground"></span>
+              <span>地平面（切線）</span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-swatch legend-swatch--zenith"></span>
+              <span>天頂方向</span>
+            </span>
+          </div>
+
+          <div class="camera-controls">
+            <button type="button" class="toggle-btn is-active" id="animToggle" aria-pressed="true">
+              圓盤轉動
+            </button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="earthCanvas"></canvas>
+        </div>
+
+        <div class="stage-footer-hint">
+          <span>
+            <strong>操作提示：</strong>拖曳人物可上下調整緯度（南極至北極）；左右拖曳地球可於同緯度移動人物位置（正前方至正右方 90°）。
+          </span>
+          <span class="mono-value" id="diskRadiusFooter">位置：正前方 · 圓盤半徑 r = 1.00 R</span>
+        </div>
+      </section>
+
+      <!-- Right Control & Concept Deck -->
+      <aside class="control-pane" aria-label="模擬控制與向量資訊面板">
+        <header class="deck-header">
+          <h1 class="deck-title">地球科氏力立體模擬</h1>
+          <p class="deck-subtitle">將水平旋轉圓盤模型轉化為立體球面地球</p>
+        </header>
+
+        <!-- Wind Mode -->
+        <section class="control-section" aria-label="風向模式設定">
+          <div class="section-heading">
+            <span class="section-label">風向設定</span>
+          </div>
+          <div class="mode-grid" role="group" aria-label="風向軸切換">
+            <button type="button" class="mode-btn is-active" id="btnModeEW">東西方向的風</button>
+            <button type="button" class="mode-btn" id="btnModeNS">南北方向的風</button>
+          </div>
+          <div class="submode-row">
+            <span class="submode-caption">吹風方向</span>
+            <div class="segmented-group" role="group" aria-label="風向正負方向">
+              <button type="button" class="segmented-btn is-active" id="btnDirPos">向東吹</button>
+              <button type="button" class="segmented-btn" id="btnDirNeg">向西吹</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Latitude Control -->
+        <section class="control-section" aria-label="緯度控制">
+          <div class="section-heading">
+            <label class="section-label" for="latSlider">觀測緯度 (φ)</label>
+            <span class="mono-value latitude-readout" id="latReadout">0° 赤道</span>
+          </div>
+          <div class="slider-wrap">
+            <input
+              type="range"
+              id="latSlider"
+              min="-90"
+              max="90"
+              step="1"
+              value="0"
+              aria-label="調整觀測緯度，範圍從南極負90度到北極正90度"
+            />
+            <div class="slider-ticks mono-value">
+              <span>南極 -90°</span>
+              <span>-45°</span>
+              <span>赤道 0°</span>
+              <span>+45°</span>
+              <span>北極 +90°</span>
+            </div>
+          </div>
+          <div class="preset-row" role="group" aria-label="快速緯度定位">
+            <button type="button" class="preset-btn" data-lat="90">北極</button>
+            <button type="button" class="preset-btn" data-lat="45">45°N</button>
+            <button type="button" class="preset-btn is-active" data-lat="0">赤道</button>
+            <button type="button" class="preset-btn" data-lat="-45">45°S</button>
+            <button type="button" class="preset-btn" data-lat="-90">南極</button>
+          </div>
+        </section>
+
+        <!-- Live Vector Decomposition Values -->
+        <section class="control-section" aria-label="即時向量大小與分量">
+          <div class="section-heading">
+            <span class="section-label">向量實際比例與分量</span>
+            <span class="mono-value" style="font-size: 12px; color: var(--text-muted)">
+              F₀ = 2mv₀Ω
+            </span>
+          </div>
+          <div class="vector-list" id="vectorList"></div>
+        </section>
+
+        <!-- Rotating Disk Analogy & Concept Insight -->
+        <section class="control-section" aria-label="旋轉圓盤俯視對照">
+          <div class="section-heading">
+            <span class="section-label">該緯度旋轉圓盤（北極上空俯視）</span>
+          </div>
+          <div class="analogy-grid">
+            <canvas id="diskCanvas" width="304" height="304"></canvas>
+            <div class="insight-copy" id="insightCopy"></div>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <script>
+      (() => {
+        "use strict";
+
+        // ============================================================
+        // Simulation State
+        // ============================================================
+        const state = {
+          latDeg: 0, // -90 (South Pole) to +90 (North Pole)
+          windMode: "ew", // "ew" (東西方向) | "ns" (南北方向)
+          windSign: 1, // +1: East (ew) or North (ns); -1: West (ew) or South (ns)
+          personLonDeg: -90, // -90° (正前方) to 0° (正右方)
+          cameraPitchDeg: 4, // Fixed side-view pitch
+          targetLonDeg: -90,
+          animateDisk: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          spinPhase: 0,
+          isHoveringPerson: false,
+          dragTarget: null, // "person" | "earth" | null
+          lastPointer: { x: 0, y: 0 },
+        };
+
+        // DOM Elements
+        const earthCanvas = document.getElementById("earthCanvas");
+        const earthCtx = earthCanvas.getContext("2d");
+        const diskCanvas = document.getElementById("diskCanvas");
+        const diskCtx = diskCanvas.getContext("2d");
+
+        const latSlider = document.getElementById("latSlider");
+        const latReadout = document.getElementById("latReadout");
+        const diskRadiusFooter = document.getElementById("diskRadiusFooter");
+        const btnModeEW = document.getElementById("btnModeEW");
+        const btnModeNS = document.getElementById("btnModeNS");
+        const btnDirPos = document.getElementById("btnDirPos");
+        const btnDirNeg = document.getElementById("btnDirNeg");
+        const animToggle = document.getElementById("animToggle");
+        const vectorList = document.getElementById("vectorList");
+        const insightCopy = document.getElementById("insightCopy");
+        const presetButtons = Array.from(document.querySelectorAll(".preset-btn"));
+
+        // Colors
+        const COLORS = {
+          wind: "#0284C7",
+          windDark: "#0369A1",
+          coriolis: "#DC2626",
+          coriolisDark: "#B91C1C",
+          diskStroke: "#D97706",
+          diskFill: "rgba(245, 158, 11, 0.16)",
+          diskFillBack: "rgba(245, 158, 11, 0.08)",
+          ground: "#0F172A",
+          zenith: "#334155",
+          axis: "#475569",
+          equator: "#0F172A",
+          halo: "rgba(248, 250, 252, 0.92)",
+        };
+
+        // ============================================================
+        // 3D Geometry & Projection (Right-Handed: +X right, +Y into screen, +Z up)
+        // ============================================================
+        const DEG2RAD = Math.PI / 180;
+
+        function vec3(x, y, z) {
+          return { x, y, z };
+        }
+        function add3(a, b) {
+          return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+        }
+        function scale3(a, s) {
+          return { x: a.x * s, y: a.y * s, z: a.z * s };
+        }
+        function dot3(a, b) {
+          return a.x * b.x + a.y * b.y + a.z * b.z;
+        }
+        function len3(a) {
+          return Math.hypot(a.x, a.y, a.z);
+        }
+
+        function getViewMetrics() {
+          const rect = earthCanvas.getBoundingClientRect();
+          const w = rect.width;
+          const h = rect.height;
+          const cx = w * 0.5;
+          const cy = h * 0.505;
+          // Fit full vertical rotation axis (-1.35R to +1.38R) and pole labels inside stage height
+          const radiusPx = Math.max(84, Math.min(w * 0.27, (h - 52) / 2.85, 210));
+          return { w, h, cx, cy, radiusPx };
+        }
+
+        function project3D(p, metrics) {
+          const alpha = state.cameraPitchDeg * DEG2RAD;
+          const sinA = Math.sin(alpha);
+          const cosA = Math.cos(alpha);
+          const sx = metrics.cx + metrics.radiusPx * p.x;
+          const sy = metrics.cy - metrics.radiusPx * (p.y * sinA + p.z * cosA);
+          // Positive depth = closer to viewer (-Y is toward viewer, +Z tilts toward viewer when alpha > 0)
+          const depth = -p.y * cosA + p.z * sinA;
+          return { x: sx, y: sy, depth };
+        }
+
+        // Local orthonormal frame at (latDeg, personLonDeg)
+        function getPhysicsFrame() {
+          const phi = state.latDeg * DEG2RAD;
+          const theta = state.personLonDeg * DEG2RAD;
+
+          const cosPhi = Math.cos(phi);
+          const sinPhi = Math.sin(phi);
+          const cosTheta = Math.cos(theta);
+          const sinTheta = Math.sin(theta);
+
+          // Radial horizontal unit vector outward from rotation axis
+          const rPerp = vec3(cosTheta, sinTheta, 0);
+          // Vertical rotation axis unit vector (North Pole direction)
+          const kAxis = vec3(0, 0, 1);
+
+          // Position on unit sphere
+          const pos = vec3(cosPhi * cosTheta, cosPhi * sinTheta, sinPhi);
+
+          // Zenith (overhead)
+          const uZenith = vec3(cosPhi * cosTheta, cosPhi * sinTheta, sinPhi);
+          // Local North (tangent to meridian, pointing toward North Pole)
+          const nNorth = vec3(-sinPhi * cosTheta, -sinPhi * sinTheta, cosPhi);
+          // Local East (direction of Earth's rotation, counter-clockwise from North Pole)
+          const eEast = vec3(-sinTheta, cosTheta, 0);
+
+          // Arrow scale in world units (R = 1)
+          const L = 0.58;
+          const s = state.windSign;
+
+          let vectors = {};
+
+          if (state.windMode === "ew") {
+            // East-West wind: V = s * L * eEast (purely perpendicular to Z axis)
+            const vTotal = scale3(eEast, s * L);
+            // Coriolis: -2 Omega x V = s * L * rPerp (lies strictly in rotating disk plane)
+            const fcTotal = scale3(rPerp, s * L);
+            // Horizontal component along ground plane (North-South axis)
+            const fcHoriz = scale3(nNorth, -s * L * sinPhi);
+            // Vertical component along Zenith
+            const fcVert = scale3(uZenith, s * L * cosPhi);
+
+            vectors = {
+              vTotal,
+              fcTotal,
+              fcHoriz,
+              fcVert,
+              magWind: 1,
+              magFcTotal: 1,
+              magFcHoriz: Math.abs(sinPhi),
+              magFcVert: Math.abs(cosPhi),
+              dirWind: s > 0 ? "向東" : "向西",
+              dirFcTotal: s > 0 ? "離軸向外（沿圓盤）" : "向軸向內（沿圓盤）",
+              dirFcHoriz:
+                Math.abs(sinPhi) < 0.005
+                  ? "零（赤道無水平分量）"
+                  : (s * sinPhi > 0 ? "向南" : "向北") + "（沿地平面）",
+              dirFcVert:
+                Math.abs(cosPhi) < 0.005
+                  ? "零（極點無垂直分量）"
+                  : (s > 0 ? "向上（天頂）" : "向下（地心）"),
+            };
+          } else {
+            // North-South wind: V = s * L * nNorth (parallel to ground plane)
+            const vTotal = scale3(nNorth, s * L);
+            // Perpendicular to rotation axis (in rotating disk plane): -s * L * sinPhi * rPerp
+            const vPerp = scale3(rPerp, -s * L * sinPhi);
+            // Parallel to rotation axis (along Z): s * L * cosPhi * kAxis
+            const vPara = scale3(kAxis, s * L * cosPhi);
+            // Coriolis force: -2 Omega x V = s * L * sinPhi * eEast
+            const fcTotal = scale3(eEast, s * L * sinPhi);
+
+            const perpDirStr =
+              Math.abs(sinPhi) < 0.005
+                ? "零（赤道無垂直軸分量）"
+                : s * sinPhi > 0
+                  ? "指向自轉軸（向內）"
+                  : "背離自轉軸（向外）";
+            const paraDirStr =
+              Math.abs(cosPhi) < 0.005
+                ? "零（極點無平行軸分量）"
+                : s > 0
+                  ? "向北（平行自轉軸）"
+                  : "向南（平行自轉軸）";
+            const fcDirStr =
+              Math.abs(sinPhi) < 0.005
+                ? "零（赤道無科氏力）"
+                : s * sinPhi > 0
+                  ? "向東（偏向右/左視南北半球）"
+                  : "向西";
+
+            // Clarify East/West direction cleanly with hemisphere deflection note
+            let fcClearDir = "零（赤道無科氏力）";
+            if (Math.abs(sinPhi) >= 0.005) {
+              const eastOrWest = s * sinPhi > 0 ? "向東" : "向西";
+              const side = phi > 0 ? "風向右側" : "風向左側";
+              fcClearDir = `${eastOrWest}（${side}）`;
+            }
+
+            vectors = {
+              vTotal,
+              vPerp,
+              vPara,
+              fcTotal,
+              magWind: 1,
+              magVPerp: Math.abs(sinPhi),
+              magVPara: Math.abs(cosPhi),
+              magFcTotal: Math.abs(sinPhi),
+              dirWind: (s > 0 ? "向北" : "向南") + "（沿地平面）",
+              dirVPerp: perpDirStr,
+              dirVPara: paraDirStr,
+              dirFcTotal: fcClearDir,
+            };
+          }
+
+          return {
+            phi,
+            theta,
+            cosPhi,
+            sinPhi,
+            rPerp,
+            kAxis,
+            pos,
+            uZenith,
+            nNorth,
+            eEast,
+            vectors,
+          };
+        }
+
+        // ============================================================
+        // Canvas Drawing Primitives
+        // ============================================================
+        function drawHaloText(ctx, text, x, y, color, font = "600 12.5px 'Noto Sans TC', sans-serif", align = "left", baseline = "middle") {
+          ctx.save();
+          ctx.font = font;
+          ctx.textAlign = align;
+          ctx.textBaseline = baseline;
+          ctx.lineJoin = "round";
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = COLORS.halo;
+          ctx.strokeText(text, x, y);
+          ctx.fillStyle = color;
+          ctx.fillText(text, x, y);
+          ctx.restore();
+        }
+
+        function drawArrow2D(ctx, x1, y1, x2, y2, color, options = {}) {
+          const {
+            dashed = false,
+            lineWidth = 2.6,
+            headLen = 10,
+            headWidth = 7,
+            alpha = 1,
+          } = options;
+
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 3) return;
+
+          const ux = dx / dist;
+          const uy = dy / dist;
+          const actualHead = Math.min(headLen, dist * 0.45);
+          const shaftEndX = x2 - ux * (actualHead * 0.72);
+          const shaftEndY = y2 - uy * (actualHead * 0.72);
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = color;
+          ctx.fillStyle = color;
+          ctx.lineWidth = lineWidth;
+          ctx.lineCap = "round";
+
+          // Shaft
+          ctx.beginPath();
+          if (dashed) ctx.setLineDash([6, 4]);
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(shaftEndX, shaftEndY);
+          ctx.stroke();
+
+          // Solid arrowhead (never dashed!)
+          ctx.setLineDash([]);
+          const px = -uy;
+          const py = ux;
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x2 - ux * actualHead + px * (headWidth * 0.5), y2 - uy * actualHead + py * (headWidth * 0.5));
+          ctx.lineTo(x2 - ux * actualHead - px * (headWidth * 0.5), y2 - uy * actualHead - py * (headWidth * 0.5));
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function drawVector3D(ctx, origin3, vec3Val, metrics, color, options = {}) {
+          const mag = len3(vec3Val);
+          if (mag < 0.015) return null;
+          const tip3 = add3(origin3, vec3Val);
+          const p1 = project3D(origin3, metrics);
+          const p2 = project3D(tip3, metrics);
+          drawArrow2D(ctx, p1.x, p1.y, p2.x, p2.y, color, options);
+          return { p1, p2, tip3 };
+        }
+
+        // Draw a curve sampled on sphere or circle, split by depth >= 0 (front) vs < 0 (back)
+        function drawSampledCurve(ctx, points3, metrics, styleFront, styleBack) {
+          const projected = points3.map((p) => project3D(p, metrics));
+
+          const renderPass = (isFront, style) => {
+            if (!style) return;
+            ctx.save();
+            ctx.strokeStyle = style.color;
+            ctx.lineWidth = style.width;
+            ctx.lineCap = "round";
+            ctx.setLineDash(style.dash || []);
+            ctx.beginPath();
+            let drawing = false;
+            for (let i = 0; i < projected.length; i++) {
+              const pt = projected[i];
+              const match = isFront ? pt.depth >= 0 : pt.depth < 0;
+              if (match) {
+                if (!drawing) {
+                  ctx.moveTo(pt.x, pt.y);
+                  drawing = true;
+                } else {
+                  ctx.lineTo(pt.x, pt.y);
+                }
+              } else {
+                drawing = false;
+              }
+            }
+            ctx.stroke();
+            ctx.restore();
+          };
+
+          renderPass(false, styleBack);
+          renderPass(true, styleFront);
+        }
+
+        // Draw curved rotation arrow around the North Pole axis
+        function drawAxisSpinArrow(ctx, metrics) {
+          const z = 1.18;
+          const r = 0.16;
+          const pts = [];
+          const startAng = -Math.PI * 0.72;
+          const endAng = Math.PI * 0.58;
+          for (let i = 0; i <= 32; i++) {
+            const t = startAng + (endAng - startAng) * (i / 32);
+            pts.push(project3D(vec3(r * Math.cos(t), r * Math.sin(t), z), metrics));
+          }
+
+          ctx.save();
+          ctx.strokeStyle = COLORS.axis;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          pts.forEach((p, idx) => {
+            if (idx === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          });
+          ctx.stroke();
+
+          // Arrowhead at end
+          const pLast = pts[pts.length - 1];
+          const pPrev = pts[pts.length - 3];
+          const dx = pLast.x - pPrev.x;
+          const dy = pLast.y - pPrev.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const ux = dx / d;
+          const uy = dy / d;
+          const px = -uy;
+          const py = ux;
+          ctx.fillStyle = COLORS.axis;
+          ctx.beginPath();
+          ctx.moveTo(pLast.x + ux * 4, pLast.y + uy * 4);
+          ctx.lineTo(pLast.x - ux * 5 + px * 4, pLast.y - uy * 5 + py * 4);
+          ctx.lineTo(pLast.x - ux * 5 - px * 4, pLast.y - uy * 5 - py * 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Draw Person standing at surface point P, head oriented toward Zenith uZenith
+        function drawPerson(ctx, frame, metrics) {
+          const pBase = project3D(frame.pos, metrics);
+          const pTop = project3D(add3(frame.pos, scale3(frame.uZenith, 0.19)), metrics);
+
+          const dx = pTop.x - pBase.x;
+          const dy = pTop.y - pBase.y;
+          const len = Math.hypot(dx, dy);
+
+          // Screen direction for standing upright (fallback to zenith if heavily foreshortened)
+          const ux = len > 1 ? dx / len : 0;
+          const uy = len > 1 ? dy / len : -1;
+          const px = -uy;
+          const py = ux;
+
+          // Keep person visually crisp and consistent height (~26px)
+          const h = 25;
+          const footX = pBase.x;
+          const footY = pBase.y;
+
+          const pt = (along, side) => ({
+            x: footX + ux * (along * h) + px * (side * h),
+            y: footY + uy * (along * h) + py * (side * h),
+          });
+
+          ctx.save();
+
+          // Hover / drag highlight halo at person's center
+          const center = pt(0.5, 0);
+          if (state.isHoveringPerson || state.dragTarget === "person") {
+            ctx.beginPath();
+            ctx.arc(center.x, center.y, 20, 0, Math.PI * 2);
+            ctx.fillStyle =
+              state.dragTarget === "person"
+                ? "rgba(2, 132, 199, 0.16)"
+                : "rgba(2, 132, 199, 0.10)";
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = "rgba(2, 132, 199, 0.6)";
+            ctx.stroke();
+          }
+
+          // Legs
+          const hip = pt(0.36, 0);
+          const footL = pt(0, -0.14);
+          const footR = pt(0, 0.14);
+          const shoulder = pt(0.68, 0);
+          const handL = pt(0.46, -0.22);
+          const handR = pt(0.46, 0.22);
+          const head = pt(0.84, 0);
+
+          ctx.strokeStyle = "#0F172A";
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+
+          // Legs & torso
+          ctx.beginPath();
+          ctx.moveTo(footL.x, footL.y);
+          ctx.lineTo(hip.x, hip.y);
+          ctx.lineTo(footR.x, footR.y);
+          ctx.moveTo(hip.x, hip.y);
+          ctx.lineTo(shoulder.x, shoulder.y);
+          // Arms
+          ctx.moveTo(handL.x, handL.y);
+          ctx.lineTo(shoulder.x, shoulder.y);
+          ctx.lineTo(handR.x, handR.y);
+          ctx.stroke();
+
+          // Head
+          ctx.beginPath();
+          ctx.arc(head.x, head.y, 4.4, 0, Math.PI * 2);
+          ctx.fillStyle = "#0F172A";
+          ctx.fill();
+
+          // Small white inner highlight dot on feet origin
+          ctx.beginPath();
+          ctx.arc(footX, footY, 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fill();
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = "#0F172A";
+          ctx.stroke();
+
+          ctx.restore();
+
+          return { hitX: center.x, hitY: center.y, footX, footY };
+        }
+
+        // ============================================================
+        // Main 3D Earth Render Loop
+        // ============================================================
+        let lastPersonHit = { x: 0, y: 0 };
+
+        function renderEarth() {
+          const dpr = window.devicePixelRatio || 1;
+          const rect = earthCanvas.getBoundingClientRect();
+          const targetW = Math.round(rect.width * dpr);
+          const targetH = Math.round(rect.height * dpr);
+          if (earthCanvas.width !== targetW || earthCanvas.height !== targetH) {
+            earthCanvas.width = targetW;
+            earthCanvas.height = targetH;
+          }
+
+          const ctx = earthCtx;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, rect.width, rect.height);
+
+          const metrics = getViewMetrics();
+          const frame = getPhysicsFrame();
+          const { cx, cy, radiusPx } = metrics;
+
+          // 1. Lower portion of Rotation Axis (below South Pole)
+          const pAxisBottom = project3D(vec3(0, 0, -1.35), metrics);
+          const pSouthPole = project3D(vec3(0, 0, -1), metrics);
+          const pNorthPole = project3D(vec3(0, 0, 1), metrics);
+          const pAxisTop = project3D(vec3(0, 0, 1.38), metrics);
+
+          ctx.save();
+          ctx.strokeStyle = COLORS.axis;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(pAxisBottom.x, pAxisBottom.y);
+          ctx.lineTo(pSouthPole.x, pSouthPole.y);
+          ctx.stroke();
+          ctx.restore();
+
+          // 2. Back half of Equator (dashed, dimmed) & Back half of Rotating Disk
+          const equatorPts = [];
+          for (let i = 0; i <= 120; i++) {
+            const t = (i / 120) * Math.PI * 2;
+            equatorPts.push(vec3(Math.cos(t), Math.sin(t), 0));
+          }
+
+          // 3. Draw Earth Sphere Base (translucent atmospheric shading so inner disk & axis remain legible)
+          ctx.save();
+          const sphereGrad = ctx.createRadialGradient(
+            cx - radiusPx * 0.28,
+            cy - radiusPx * 0.28,
+            radiusPx * 0.1,
+            cx,
+            cy,
+            radiusPx
+          );
+          sphereGrad.addColorStop(0, "rgba(235, 244, 255, 0.92)");
+          sphereGrad.addColorStop(0.65, "rgba(205, 224, 245, 0.84)");
+          sphereGrad.addColorStop(1, "rgba(164, 194, 226, 0.88)");
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, radiusPx, 0, Math.PI * 2);
+          ctx.fillStyle = sphereGrad;
+          ctx.fill();
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = "#64748B";
+          ctx.stroke();
+          ctx.restore();
+
+          // Subtle latitude parallels (±30°, ±60°) for 3D spherical volume
+          [-60, -30, 30, 60].forEach((deg) => {
+            const rad = deg * DEG2RAD;
+            const rr = Math.cos(rad);
+            const zz = Math.sin(rad);
+            const pts = [];
+            for (let i = 0; i <= 80; i++) {
+              const t = (i / 80) * Math.PI * 2;
+              pts.push(vec3(rr * Math.cos(t), rr * Math.sin(t), zz));
+            }
+            drawSampledCurve(
+              ctx,
+              pts,
+              metrics,
+              { color: "rgba(100, 116, 139, 0.24)", width: 1 },
+              { color: "rgba(100, 116, 139, 0.08)", width: 1 }
+            );
+          });
+
+          // Subtle meridian passing through the person's longitude (full great circle)
+          const meridianPts = [];
+          for (let i = 0; i <= 100; i++) {
+            const pAng = -Math.PI * 0.5 + (i / 100) * Math.PI * 2;
+            meridianPts.push(
+              vec3(
+                Math.cos(pAng) * Math.cos(frame.theta),
+                Math.cos(pAng) * Math.sin(frame.theta),
+                Math.sin(pAng)
+              )
+            );
+          }
+          drawSampledCurve(
+            ctx,
+            meridianPts,
+            metrics,
+            { color: "rgba(71, 85, 105, 0.34)", width: 1.2 },
+            { color: "rgba(71, 85, 105, 0.12)", width: 1 }
+          );
+
+          // Inner Vertical Rotation Axis spine inside the translucent globe
+          ctx.save();
+          ctx.strokeStyle = "rgba(71, 85, 105, 0.45)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(pSouthPole.x, pSouthPole.y);
+          ctx.lineTo(pNorthPole.x, pNorthPole.y);
+          ctx.stroke();
+          ctx.restore();
+
+          // 4. Equator (Dashed line as required by #1)
+          drawSampledCurve(
+            ctx,
+            equatorPts,
+            metrics,
+            { color: COLORS.equator, width: 2.1, dash: [7, 5] },
+            { color: "rgba(15, 23, 42, 0.22)", width: 1.3, dash: [5, 5] }
+          );
+
+          // Equator label on left edge
+          const eqLabelPt = project3D(vec3(-1.02, 0, 0), metrics);
+          drawHaloText(
+            ctx,
+            "赤道",
+            eqLabelPt.x - 8,
+            eqLabelPt.y,
+            COLORS.equator,
+            "600 12.5px 'Noto Sans TC', sans-serif",
+            "right"
+          );
+
+          // 5. Rotating Disk at Person's Latitude (#7)
+          const diskR = Math.max(0.001, frame.cosPhi);
+          const diskZ = frame.sinPhi;
+          const diskCenterProj = project3D(vec3(0, 0, diskZ), metrics);
+
+          if (frame.cosPhi > 0.025) {
+            // Filled 3D ellipse for the rotating disk
+            const diskPoly = [];
+            for (let i = 0; i <= 96; i++) {
+              const t = (i / 96) * Math.PI * 2;
+              diskPoly.push(
+                project3D(vec3(diskR * Math.cos(t), diskR * Math.sin(t), diskZ), metrics)
+              );
+            }
+
+            ctx.save();
+            ctx.beginPath();
+            diskPoly.forEach((pt, idx) => {
+              if (idx === 0) ctx.moveTo(pt.x, pt.y);
+              else ctx.lineTo(pt.x, pt.y);
+            });
+            ctx.closePath();
+            ctx.fillStyle = COLORS.diskFill;
+            ctx.fill();
+            ctx.restore();
+
+            // Disk rim (front crisp, back softer)
+            const disk3D = [];
+            for (let i = 0; i <= 96; i++) {
+              const t = (i / 96) * Math.PI * 2;
+              disk3D.push(vec3(diskR * Math.cos(t), diskR * Math.sin(t), diskZ));
+            }
+            drawSampledCurve(
+              ctx,
+              disk3D,
+              metrics,
+              { color: COLORS.diskStroke, width: 2.2 },
+              { color: "rgba(217, 119, 6, 0.45)", width: 1.4, dash: [5, 4] }
+            );
+
+            // Animated radial spokes & rotation arrows on the rotating disk surface
+            for (let k = 0; k < 4; k++) {
+              const ang = state.spinPhase + (k * Math.PI) / 2;
+              const spokeEnd = project3D(
+                vec3(diskR * 0.85 * Math.cos(ang), diskR * 0.85 * Math.sin(ang), diskZ),
+                metrics
+              );
+              ctx.save();
+              ctx.strokeStyle = "rgba(180, 83, 9, 0.25)";
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(diskCenterProj.x, diskCenterProj.y);
+              ctx.lineTo(spokeEnd.x, spokeEnd.y);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Curved rotation indicator arrow on the disk
+            if (diskR > 0.2) {
+              const arcR = diskR * 0.56;
+              const aStart = state.spinPhase + 0.35;
+              const aEnd = state.spinPhase + 1.35;
+              const arcPts = [];
+              for (let i = 0; i <= 18; i++) {
+                const a = aStart + (aEnd - aStart) * (i / 18);
+                arcPts.push(project3D(vec3(arcR * Math.cos(a), arcR * Math.sin(a), diskZ), metrics));
+              }
+              ctx.save();
+              ctx.strokeStyle = "rgba(180, 83, 9, 0.65)";
+              ctx.lineWidth = 1.7;
+              ctx.beginPath();
+              arcPts.forEach((pt, idx) => {
+                if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
+              });
+              ctx.stroke();
+              const pE = arcPts[arcPts.length - 1];
+              const pP = arcPts[arcPts.length - 2];
+              const adx = pE.x - pP.x;
+              const ady = pE.y - pP.y;
+              const ad = Math.hypot(adx, ady) || 1;
+              ctx.fillStyle = "rgba(180, 83, 9, 0.75)";
+              ctx.beginPath();
+              ctx.moveTo(pE.x + (adx / ad) * 3, pE.y + (ady / ad) * 3);
+              ctx.lineTo(pE.x - (adx / ad) * 5 - (ady / ad) * 3.5, pE.y - (ady / ad) * 5 + (adx / ad) * 3.5);
+              ctx.lineTo(pE.x - (adx / ad) * 5 + (ady / ad) * 3.5, pE.y - (ady / ad) * 5 - (adx / ad) * 3.5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+
+            // Radius line from rotation axis to person's feet
+            const pPersonProj = project3D(frame.pos, metrics);
+            ctx.save();
+            ctx.strokeStyle = "rgba(180, 83, 9, 0.7)";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(diskCenterProj.x, diskCenterProj.y);
+            ctx.lineTo(pPersonProj.x, pPersonProj.y);
+            ctx.stroke();
+            ctx.restore();
+
+            // Rotating disk label on left side of disk
+            const diskLabelPt = project3D(vec3(-diskR, 0, diskZ), metrics);
+            drawHaloText(
+              ctx,
+              "旋轉圓盤",
+              diskLabelPt.x - 8,
+              diskLabelPt.y - (Math.abs(state.latDeg) < 8 ? 18 : 0),
+              COLORS.diskDark,
+              "600 12px 'Noto Sans TC', sans-serif",
+              "right"
+            );
+          }
+
+          // Center dot of rotating disk on rotation axis
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(diskCenterProj.x, diskCenterProj.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = COLORS.diskStroke;
+          ctx.fill();
+          ctx.restore();
+
+          // 6. Upper Rotation Axis (above North Pole) & Pole Labels
+          ctx.save();
+          ctx.strokeStyle = COLORS.axis;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(pNorthPole.x, pNorthPole.y);
+          ctx.lineTo(pAxisTop.x, pAxisTop.y);
+          ctx.stroke();
+          ctx.restore();
+
+          drawAxisSpinArrow(ctx, metrics);
+          drawHaloText(ctx, "北極 N (自轉軸 Ω)", pAxisTop.x, pAxisTop.y - 14, COLORS.axis, "600 12.5px 'Noto Sans TC', sans-serif", "center");
+          drawHaloText(ctx, "南極 S", pAxisBottom.x, pAxisBottom.y + 14, COLORS.axis, "600 12.5px 'Noto Sans TC', sans-serif", "center");
+
+          // 7. Local Ground Plane (3D translucent tangent patch + solid tangent line) & Dashed Zenith (#2)
+          const patchHalfN = 0.44;
+          const patchHalfE = 0.34;
+          const c1 = project3D(
+            add3(frame.pos, add3(scale3(frame.nNorth, patchHalfN), scale3(frame.eEast, patchHalfE))),
+            metrics
+          );
+          const c2 = project3D(
+            add3(frame.pos, add3(scale3(frame.nNorth, -patchHalfN), scale3(frame.eEast, patchHalfE))),
+            metrics
+          );
+          const c3 = project3D(
+            add3(frame.pos, add3(scale3(frame.nNorth, -patchHalfN), scale3(frame.eEast, -patchHalfE))),
+            metrics
+          );
+          const c4 = project3D(
+            add3(frame.pos, add3(scale3(frame.nNorth, patchHalfN), scale3(frame.eEast, -patchHalfE))),
+            metrics
+          );
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(c1.x, c1.y);
+          ctx.lineTo(c2.x, c2.y);
+          ctx.lineTo(c3.x, c3.y);
+          ctx.lineTo(c4.x, c4.y);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(15, 23, 42, 0.06)";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(15, 23, 42, 0.22)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.restore();
+
+          // Solid Tangent Line (地平面切線 along North-South meridian)
+          const tangentLen = 0.68;
+          const tA = project3D(add3(frame.pos, scale3(frame.nNorth, tangentLen)), metrics);
+          const tB = project3D(add3(frame.pos, scale3(frame.nNorth, -tangentLen)), metrics);
+
+          ctx.save();
+          ctx.strokeStyle = COLORS.ground;
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(tA.x, tA.y);
+          ctx.lineTo(tB.x, tB.y);
+          ctx.stroke();
+          ctx.restore();
+
+          // Label for Ground Plane (placed cleanly at South end of tangent line)
+          const groundLabelAlign = tB.x >= cx ? "left" : "right";
+          drawHaloText(
+            ctx,
+            "地平面(切線)",
+            tB.x + (groundLabelAlign === "left" ? 6 : -6),
+            tB.y + 8,
+            COLORS.ground,
+            "600 12px 'Noto Sans TC', sans-serif",
+            groundLabelAlign
+          );
+
+          // Dashed Zenith Line (頭頂方向)
+          const pFeet = project3D(frame.pos, metrics);
+          const pZenithEnd = project3D(add3(frame.pos, scale3(frame.uZenith, 0.72)), metrics);
+          ctx.save();
+          ctx.strokeStyle = COLORS.zenith;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.moveTo(pFeet.x, pFeet.y);
+          ctx.lineTo(pZenithEnd.x, pZenithEnd.y);
+          ctx.stroke();
+          ctx.restore();
+
+          const zenithAlign = pZenithEnd.x >= pFeet.x - 5 ? "left" : "right";
+          drawHaloText(
+            ctx,
+            "頭頂(天頂)",
+            pZenithEnd.x + (zenithAlign === "left" ? 6 : -6),
+            pZenithEnd.y - 4,
+            COLORS.zenith,
+            "600 12px 'Noto Sans TC', sans-serif",
+            zenithAlign
+          );
+
+          // 8. Draw Person on Surface
+          const personDraw = drawPerson(ctx, frame, metrics);
+          lastPersonHit = { x: personDraw.hitX, y: personDraw.hitY };
+
+          // 9. Draw Wind & Coriolis Vectors + Component Decomposition Guides (#4, #5, #6)
+          const v = frame.vectors;
+
+          if (state.windMode === "ew") {
+            // Helper dotted rectangle connecting FcTotal to FcHoriz and FcVert
+            if (v.magFcHoriz > 0.03 && v.magFcVert > 0.03) {
+              const tipFc = project3D(add3(frame.pos, v.fcTotal), metrics);
+              const tipH = project3D(add3(frame.pos, v.fcHoriz), metrics);
+              const tipV = project3D(add3(frame.pos, v.fcVert), metrics);
+              ctx.save();
+              ctx.strokeStyle = "rgba(220, 38, 38, 0.38)";
+              ctx.lineWidth = 1.2;
+              ctx.setLineDash([2, 3]);
+              ctx.beginPath();
+              ctx.moveTo(tipFc.x, tipFc.y);
+              ctx.lineTo(tipH.x, tipH.y);
+              ctx.moveTo(tipFc.x, tipFc.y);
+              ctx.lineTo(tipV.x, tipV.y);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Components first (dashed), then totals (solid) so arrowheads stay sharp
+            const resH = drawVector3D(ctx, frame.pos, v.fcHoriz, metrics, COLORS.coriolis, {
+              dashed: true,
+              lineWidth: 2.5,
+              headLen: 9,
+            });
+            const resV = drawVector3D(ctx, frame.pos, v.fcVert, metrics, COLORS.coriolis, {
+              dashed: true,
+              lineWidth: 2.5,
+              headLen: 9,
+            });
+            const resWind = drawVector3D(ctx, frame.pos, v.vTotal, metrics, COLORS.wind, {
+              dashed: false,
+              lineWidth: 3.4,
+              headLen: 12,
+              headWidth: 8.5,
+            });
+            const resFc = drawVector3D(ctx, frame.pos, v.fcTotal, metrics, COLORS.coriolis, {
+              dashed: false,
+              lineWidth: 3.4,
+              headLen: 12,
+              headWidth: 8.5,
+            });
+
+            if (resWind) {
+              drawHaloText(
+                ctx,
+                `風向 (${v.dirWind})`,
+                resWind.p2.x + (resWind.p2.x >= pFeet.x ? 8 : -8),
+                resWind.p2.y - 6,
+                COLORS.windDark,
+                "700 13px 'Noto Sans TC', sans-serif",
+                resWind.p2.x >= pFeet.x ? "left" : "right"
+              );
+            }
+            if (resFc) {
+              const nearFront = Math.abs(state.personLonDeg + 90) < 18;
+              const depthMark = nearFront ? (state.windSign > 0 ? " ⊙" : " ⊗") : "";
+              drawHaloText(
+                ctx,
+                `科氏力${depthMark}`,
+                resFc.p2.x + (resFc.p2.x >= pFeet.x ? 10 : -10),
+                resFc.p2.y + 8,
+                COLORS.coriolisDark,
+                "700 13px 'Noto Sans TC', sans-serif",
+                resFc.p2.x >= pFeet.x ? "left" : "right"
+              );
+            }
+            if (resH && v.magFcHoriz > 0.08) {
+              const overlapFc = resFc && Math.hypot(resH.p2.x - resFc.p2.x, resH.p2.y - resFc.p2.y) < 22;
+              drawHaloText(
+                ctx,
+                "水平分量",
+                resH.p2.x + (resH.p2.x >= pFeet.x ? 8 : -8),
+                resH.p2.y + (overlapFc ? 24 : 2),
+                COLORS.coriolisDark,
+                "600 12px 'Noto Sans TC', sans-serif",
+                resH.p2.x >= pFeet.x ? "left" : "right"
+              );
+            }
+            if (resV && v.magFcVert > 0.08) {
+              const overlapFc = resFc && Math.hypot(resV.p2.x - resFc.p2.x, resV.p2.y - resFc.p2.y) < 22;
+              drawHaloText(
+                ctx,
+                "垂直分量",
+                resV.p2.x + (resV.p2.x >= pFeet.x ? 8 : -8),
+                resV.p2.y + (overlapFc ? 26 : 12),
+                COLORS.coriolisDark,
+                "600 12px 'Noto Sans TC', sans-serif",
+                resV.p2.x >= pFeet.x ? "left" : "right"
+              );
+            }
+          } else {
+            // North-South Mode: Wind decomposition + Coriolis force
+            if (v.magVPerp > 0.03 && v.magVPara > 0.03) {
+              const tipV = project3D(add3(frame.pos, v.vTotal), metrics);
+              const tipPerp = project3D(add3(frame.pos, v.vPerp), metrics);
+              const tipPara = project3D(add3(frame.pos, v.vPara), metrics);
+              ctx.save();
+              ctx.strokeStyle = "rgba(2, 132, 199, 0.38)";
+              ctx.lineWidth = 1.2;
+              ctx.setLineDash([2, 3]);
+              ctx.beginPath();
+              ctx.moveTo(tipV.x, tipV.y);
+              ctx.lineTo(tipPerp.x, tipPerp.y);
+              ctx.moveTo(tipV.x, tipV.y);
+              ctx.lineTo(tipPara.x, tipPara.y);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            const resPerp = drawVector3D(ctx, frame.pos, v.vPerp, metrics, COLORS.wind, {
+              dashed: true,
+              lineWidth: 2.5,
+              headLen: 9,
+            });
+            const resPara = drawVector3D(ctx, frame.pos, v.vPara, metrics, COLORS.wind, {
+              dashed: true,
+              lineWidth: 2.5,
+              headLen: 9,
+            });
+            const resWind = drawVector3D(ctx, frame.pos, v.vTotal, metrics, COLORS.wind, {
+              dashed: false,
+              lineWidth: 3.4,
+              headLen: 12,
+              headWidth: 8.5,
+            });
+            const resFc = drawVector3D(ctx, frame.pos, v.fcTotal, metrics, COLORS.coriolis, {
+              dashed: false,
+              lineWidth: 3.4,
+              headLen: 12,
+              headWidth: 8.5,
+            });
+
+            if (resWind) {
+              drawHaloText(
+                ctx,
+                `風向 (${state.windSign > 0 ? "向北" : "向南"})`,
+                resWind.p2.x + (resWind.p2.x >= pFeet.x ? 8 : -8),
+                resWind.p2.y - 10,
+                COLORS.windDark,
+                "700 13px 'Noto Sans TC', sans-serif",
+                resWind.p2.x >= pFeet.x ? "left" : "right"
+              );
+            }
+            if (resPerp && v.magVPerp > 0.08) {
+              const overlapW = resWind && Math.hypot(resPerp.p2.x - resWind.p2.x, resPerp.p2.y - resWind.p2.y) < 22;
+              drawHaloText(
+                ctx,
+                "垂直自轉軸分量",
+                resPerp.p2.x + (resPerp.p2.x >= pFeet.x ? 8 : -8),
+                resPerp.p2.y + (overlapW ? 22 : 12),
+                COLORS.windDark,
+                "600 12px 'Noto Sans TC', sans-serif",
+                resPerp.p2.x >= pFeet.x ? "left" : "right"
+              );
+            }
+            if (resPara && v.magVPara > 0.08) {
+              const overlapW = resWind && Math.hypot(resPara.p2.x - resWind.p2.x, resPara.p2.y - resWind.p2.y) < 22;
+              drawHaloText(
+                ctx,
+                "平行自轉軸分量",
+                resPara.p2.x + 8,
+                resPara.p2.y + (overlapW ? 18 : 0),
+                COLORS.windDark,
+                "600 12px 'Noto Sans TC', sans-serif",
+                "left"
+              );
+            }
+            if (resFc && v.magFcTotal > 0.04) {
+              const intoPage = state.windSign * frame.sinPhi > 0;
+              const depthMark = Math.abs(state.personLonDeg) < 18 ? (intoPage ? " ⊗" : " ⊙") : "";
+              const overlapPara = resPara && Math.hypot(resFc.p2.x - resPara.p2.x, resFc.p2.y - resPara.p2.y) < 24;
+              drawHaloText(
+                ctx,
+                `科氏力${depthMark}`,
+                resFc.p2.x + (resFc.p2.x >= pFeet.x ? 10 : -10),
+                resFc.p2.y + (overlapPara ? 22 : 12),
+                COLORS.coriolisDark,
+                "700 13px 'Noto Sans TC', sans-serif",
+                resFc.p2.x >= pFeet.x ? "left" : "right"
+              );
+            }
+          }
+        }
+
+        // ============================================================
+        // Top-Down Rotating Disk Analogy Mini-Canvas
+        // ============================================================
+        function renderDiskAnalogy() {
+          const ctx = diskCtx;
+          const w = diskCanvas.width;
+          const h = diskCanvas.height;
+          ctx.clearRect(0, 0, w, h);
+
+          const cx = w * 0.5;
+          const cy = h * 0.5;
+          const maxR = 104;
+          const frame = getPhysicsFrame();
+          const r = Math.max(4, maxR * frame.cosPhi);
+
+          // Reference Equator circle (dashed outer boundary)
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
+          ctx.strokeStyle = "#CBD5E1";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 5]);
+          ctx.stroke();
+          ctx.restore();
+
+          // Actual Rotating Disk at current latitude
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(245, 158, 11, 0.16)";
+          ctx.fill();
+          ctx.strokeStyle = COLORS.diskStroke;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+          ctx.restore();
+
+          // Counterclockwise rotation arc in top-down North Pole view (decreasing canvas angle)
+          if (r > 22) {
+            ctx.save();
+            const spinArcR = Math.max(24, r * 0.52);
+            const a0 = -state.spinPhase;
+            const a1 = a0 - Math.PI * 0.85;
+            ctx.beginPath();
+            ctx.arc(cx, cy, spinArcR, a0, a1, true);
+            ctx.strokeStyle = "rgba(180, 83, 9, 0.6)";
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+            const tipX = cx + spinArcR * Math.cos(a1);
+            const tipY = cy + spinArcR * Math.sin(a1);
+            const tx = Math.sin(a1);
+            const ty = -Math.cos(a1);
+            ctx.fillStyle = "rgba(180, 83, 9, 0.75)";
+            ctx.beginPath();
+            ctx.moveTo(tipX + tx * 5, tipY + ty * 5);
+            ctx.lineTo(tipX - tx * 6 - ty * 5, tipY - ty * 6 + tx * 5);
+            ctx.lineTo(tipX - tx * 6 + ty * 5, tipY - ty * 6 - tx * 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Center rotation axis dot
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = COLORS.axis;
+          ctx.fill();
+          ctx.restore();
+
+          // Person on the right rim (0° in top-down view for clarity)
+          const px = cx + r;
+          const py = cy;
+
+          // Dashed radius line
+          ctx.save();
+          ctx.strokeStyle = "rgba(180, 83, 9, 0.55)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.restore();
+
+          // Top-down vectors at person (px, py)
+          // Note: In North Pole top-down view with person on right (+X):
+          // East (counterclockwise) = UP on canvas (0, -1)
+          // Radial outward = RIGHT on canvas (+1, 0)
+          const vecScale = 46;
+          const s = state.windSign;
+          const sinPhi = frame.sinPhi;
+
+          if (state.windMode === "ew") {
+            // Wind along East (0, -1) * s
+            drawArrow2D(ctx, px, py, px, py - s * vecScale, COLORS.wind, {
+              lineWidth: 4,
+              headLen: 12,
+              headWidth: 9,
+            });
+            // Coriolis radial (+1, 0) * s
+            drawArrow2D(ctx, px, py, px + s * vecScale, py, COLORS.coriolis, {
+              lineWidth: 4,
+              headLen: 12,
+              headWidth: 9,
+            });
+          } else {
+            // Wind perp to axis = -s * sinPhi along radial (+1, 0)
+            const vPerpLen = -s * sinPhi * vecScale;
+            if (Math.abs(vPerpLen) > 2) {
+              drawArrow2D(ctx, px, py, px + vPerpLen, py, COLORS.wind, {
+                dashed: true,
+                lineWidth: 3.5,
+                headLen: 11,
+                headWidth: 8,
+              });
+            }
+            // Coriolis = s * sinPhi along East (0, -1)
+            const fcLen = s * sinPhi * vecScale;
+            if (Math.abs(fcLen) > 2) {
+              drawArrow2D(ctx, px, py, px, py - fcLen, COLORS.coriolis, {
+                lineWidth: 4,
+                headLen: 12,
+                headWidth: 9,
+              });
+            }
+          }
+
+          // Person marker dot
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(px, py, 6, 0, Math.PI * 2);
+          ctx.fillStyle = "#0F172A";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.stroke();
+          ctx.restore();
+
+          // Axis label
+          ctx.save();
+          ctx.font = "600 18px 'Noto Sans TC', sans-serif";
+          ctx.fillStyle = COLORS.axis;
+          ctx.textAlign = "center";
+          ctx.fillText("Ω ↺", cx, cy - 12);
+          ctx.restore();
+        }
+
+        // ============================================================
+        // UI Sync & Vector Readouts
+        // ============================================================
+        function formatLat(deg) {
+          if (deg === 0) return "0° 赤道";
+          if (deg === 90) return "90° N 北極";
+          if (deg === -90) return "90° S 南極";
+          return deg > 0 ? `${deg}° N` : `${Math.abs(deg)}° S`;
+        }
+
+        function sampleSvg(color, dashed) {
+          return `<svg width="26" height="12" viewBox="0 0 26 12" aria-hidden="true">
+            <line x1="1" y1="6" x2="21" y2="6" stroke="${color}" stroke-width="2.5" ${
+            dashed ? 'stroke-dasharray="4 3"' : ""
+          } stroke-linecap="round"/>
+            <polygon points="25,6 18,2.5 18,9.5" fill="${color}"/>
+          </svg>`;
+        }
+
+        function updateUI() {
+          const deg = Math.round(state.latDeg);
+          latSlider.value = String(deg);
+          latReadout.textContent = formatLat(deg);
+
+          const frame = getPhysicsFrame();
+          const lonDegRounded = Math.round(state.personLonDeg);
+          let posText = `偏右 ${90 + lonDegRounded}°`;
+          if (lonDegRounded <= -88) posText = "正前方";
+          else if (lonDegRounded >= -2) posText = "正右方";
+          diskRadiusFooter.textContent = `位置：${posText} · 圓盤半徑 r = ${frame.cosPhi.toFixed(2)} R`;
+
+          // Presets active state
+          presetButtons.forEach((btn) => {
+            btn.classList.toggle("is-active", Number(btn.dataset.lat) === deg);
+          });
+
+          // Mode buttons
+          btnModeEW.classList.toggle("is-active", state.windMode === "ew");
+          btnModeNS.classList.toggle("is-active", state.windMode === "ns");
+
+          if (state.windMode === "ew") {
+            btnDirPos.textContent = "向東吹";
+            btnDirNeg.textContent = "向西吹";
+          } else {
+            btnDirPos.textContent = "向北吹";
+            btnDirNeg.textContent = "向南吹";
+          }
+          btnDirPos.classList.toggle("is-active", state.windSign === 1);
+          btnDirNeg.classList.toggle("is-active", state.windSign === -1);
+
+          // Vector Readout Rows
+          const v = frame.vectors;
+          let rows = [];
+          if (state.windMode === "ew") {
+            rows = [
+              {
+                name: "風向（總量）",
+                dir: v.dirWind,
+                mag: `${v.magWind.toFixed(2)} v₀`,
+                color: COLORS.wind,
+                cls: "vector-mag--wind",
+                dashed: false,
+              },
+              {
+                name: "科氏力（總量）",
+                dir: v.dirFcTotal,
+                mag: `${v.magFcTotal.toFixed(2)} F₀`,
+                color: COLORS.coriolis,
+                cls: "vector-mag--coriolis",
+                dashed: false,
+              },
+              {
+                name: "科氏力水平分量",
+                dir: v.dirFcHoriz,
+                mag: `${v.magFcHoriz.toFixed(2)} F₀`,
+                color: COLORS.coriolis,
+                cls: "vector-mag--coriolis",
+                dashed: true,
+              },
+              {
+                name: "科氏力垂直分量",
+                dir: v.dirFcVert,
+                mag: `${v.magFcVert.toFixed(2)} F₀`,
+                color: COLORS.coriolis,
+                cls: "vector-mag--coriolis",
+                dashed: true,
+              },
+            ];
+          } else {
+            rows = [
+              {
+                name: "風向（沿地平面）",
+                dir: v.dirWind,
+                mag: `${v.magWind.toFixed(2)} v₀`,
+                color: COLORS.wind,
+                cls: "vector-mag--wind",
+                dashed: false,
+              },
+              {
+                name: "風向垂直自轉軸分量",
+                dir: v.dirVPerp,
+                mag: `${v.magVPerp.toFixed(2)} v₀`,
+                color: COLORS.wind,
+                cls: "vector-mag--wind",
+                dashed: true,
+              },
+              {
+                name: "風向平行自轉軸分量",
+                dir: v.dirVPara,
+                mag: `${v.magVPara.toFixed(2)} v₀`,
+                color: COLORS.wind,
+                cls: "vector-mag--wind",
+                dashed: true,
+              },
+              {
+                name: "科氏力（總量）",
+                dir: v.dirFcTotal,
+                mag: `${v.magFcTotal.toFixed(2)} F₀`,
+                color: COLORS.coriolis,
+                cls: "vector-mag--coriolis",
+                dashed: false,
+              },
+            ];
+          }
+
+          vectorList.innerHTML = rows
+            .map(
+              (r) => `
+              <div class="vector-row">
+                <div class="vector-sample">${sampleSvg(r.color, r.dashed)}</div>
+                <div>
+                  <span class="vector-name">${r.name}</span>
+                  <span class="vector-dir">${r.dir}</span>
+                </div>
+                <div class="vector-mag ${r.cls}">${r.mag}</div>
+              </div>`
+            )
+            .join("");
+
+          // Dynamic Concept Insight
+          const absLat = Math.abs(deg);
+          let html = "";
+          if (state.windMode === "ew") {
+            if (absLat === 0) {
+              html = `
+                <p>在<strong>赤道</strong>，東西向風垂直於自轉軸，總科氏力仍在旋轉圓盤平面上，但剛好與「頭頂（天頂）」平行。</p>
+                <p>因此地平面上的<strong>水平分量為 0</strong>，氣流不會向左右偏轉。</p>
+                <span class="formula-line">F水平 = F₀·|sin φ| = 0</span>
+              `;
+            } else if (absLat === 90) {
+              html = `
+                <p>在<strong>極點</strong>，地平面與旋轉圓盤完全重合，總科氏力 100% 落在水平面上。</p>
+                <p>垂直分量為 0，水平偏向力達到最大值。</p>
+                <span class="formula-line">F水平 = F₀·|sin 90°| = 1.00 F₀</span>
+              `;
+            } else {
+              const hemi = deg > 0 ? "北半球向右" : "南半球向左";
+              html = `
+                <p>東西向風恆垂直自轉軸，圓盤上的總科氏力大小維持 1.00 F₀，再依緯度拆解到<strong>地平面（水平）</strong>與<strong>天頂（垂直）</strong>。</p>
+                <p>此處水平分量使風往${hemi}偏轉。</p>
+                <span class="formula-line">F水平 = F₀·|sin φ| = 2mv₀Ω|sin φ|<br>F垂直 = F₀·cos φ</span>
+              `;
+            }
+          } else {
+            if (absLat === 0) {
+              html = `
+                <p>在<strong>赤道</strong>，沿地平面吹的南北向風完全<strong>平行於自轉軸</strong>，不進出旋轉圓盤中心。</p>
+                <p>垂直自轉軸的分量為 0，因此不會產生科氏力。</p>
+                <span class="formula-line">v⊥ = v₀·|sin 0°| = 0 ⇒ Fc = 0</span>
+              `;
+            } else if (absLat === 90) {
+              html = `
+                <p>在<strong>極點</strong>，地平面與旋轉圓盤重合，風向完全<strong>垂直於自轉軸</strong>，平行軸分量為 0。</p>
+                <p>全部風速都參與圓盤徑向運動，產生最大科氏力。</p>
+                <span class="formula-line">v⊥ = v₀·|sin 90°| = 1.00 v₀</span>
+              `;
+            } else {
+              const hemi = deg > 0 ? "北半球往右偏" : "南半球往左偏";
+              html = `
+                <p>南北向風沿地平面切線吹拂，只有<strong>垂直自轉軸（在圓盤內進出）</strong>的分量會產生科氏力；平行自轉軸的分量不生科氏力。</p>
+                <p>科氏力方向純水平，使氣流在${hemi}。</p>
+                <span class="formula-line">Fc = 2mΩ·(v₀·|sin φ| = 2mv₀Ω|sin φ|)</span>
+              `;
+            }
+          }
+          insightCopy.innerHTML = html;
+        }
+
+        // ============================================================
+        // Pointer Dragging: Person (Latitude) & Earth (Horizontal 90° Arc)
+        // ============================================================
+        function getCanvasLocalCoords(e) {
+          const rect = earthCanvas.getBoundingClientRect();
+          return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        }
+
+        function isInsideEarth(pt) {
+          const metrics = getViewMetrics();
+          return Math.hypot(pt.x - metrics.cx, pt.y - metrics.cy) <= metrics.radiusPx * 1.08;
+        }
+
+        // Find latitude phi in [-90, 90] along person's meridian closest to mouse (mx, my)
+        function findClosestLatFromPointer(mx, my) {
+          const metrics = getViewMetrics();
+          const theta = state.personLonDeg * DEG2RAD;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          let bestLat = state.latDeg;
+          let bestDistSq = Infinity;
+
+          for (let deg = -90; deg <= 90; deg += 1) {
+            const phi = deg * DEG2RAD;
+            const p = vec3(Math.cos(phi) * cosT, Math.cos(phi) * sinT, Math.sin(phi));
+            const pr = project3D(p, metrics);
+            const dSq = (pr.x - mx) ** 2 + (pr.y - my) ** 2;
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              bestLat = deg;
+            }
+          }
+          return Math.max(-90, Math.min(90, Math.round(bestLat)));
+        }
+
+        earthCanvas.addEventListener("pointerdown", (e) => {
+          const pt = getCanvasLocalCoords(e);
+          const distToPerson = Math.hypot(pt.x - lastPersonHit.x, pt.y - lastPersonHit.y);
+
+          state.lastPointer = pt;
+
+          if (distToPerson <= 34) {
+            earthCanvas.setPointerCapture(e.pointerId);
+            state.dragTarget = "person";
+            earthCanvas.style.cursor = "grabbing";
+          } else if (isInsideEarth(pt)) {
+            earthCanvas.setPointerCapture(e.pointerId);
+            state.dragTarget = "earth";
+            earthCanvas.style.cursor = "grabbing";
+          }
+        });
+
+        earthCanvas.addEventListener("pointermove", (e) => {
+          const pt = getCanvasLocalCoords(e);
+
+          if (state.dragTarget === "person") {
+            const newLat = findClosestLatFromPointer(pt.x, pt.y);
+            if (newLat !== state.latDeg) {
+              state.latDeg = newLat;
+              updateUI();
+            }
+            return;
+          }
+
+          if (state.dragTarget === "earth") {
+            const dx = pt.x - state.lastPointer.x;
+            state.lastPointer = pt;
+
+            // Drag right -> person moves right toward 0° (正右方)
+            // Drag left -> person moves left toward -90° (正前方)
+            const nextLon = Math.max(-90, Math.min(0, state.personLonDeg + dx * 0.45));
+            if (nextLon !== state.personLonDeg) {
+              state.personLonDeg = nextLon;
+              state.targetLonDeg = nextLon;
+              updateUI();
+            }
+            return;
+          }
+
+          // Hover hit-testing
+          const distToPerson = Math.hypot(pt.x - lastPersonHit.x, pt.y - lastPersonHit.y);
+          const hoveringPerson = distToPerson <= 34;
+          if (hoveringPerson !== state.isHoveringPerson) {
+            state.isHoveringPerson = hoveringPerson;
+          }
+          if (hoveringPerson) {
+            earthCanvas.style.cursor = "grab";
+          } else if (isInsideEarth(pt)) {
+            earthCanvas.style.cursor = "ew-resize";
+          } else {
+            earthCanvas.style.cursor = "default";
+          }
+        });
+
+        const endDrag = () => {
+          state.dragTarget = null;
+          earthCanvas.style.cursor = state.isHoveringPerson ? "grab" : "default";
+        };
+        earthCanvas.addEventListener("pointerup", endDrag);
+        earthCanvas.addEventListener("pointercancel", endDrag);
+
+        // ============================================================
+        // Control Event Listeners
+        // ============================================================
+        function applyModeDefaultPosition(mode) {
+          state.targetLonDeg = mode === "ew" ? -90 : 0;
+        }
+
+        latSlider.addEventListener("input", () => {
+          state.latDeg = Number(latSlider.value);
+          updateUI();
+        });
+
+        presetButtons.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.latDeg = Number(btn.dataset.lat);
+            updateUI();
+          });
+        });
+
+        btnModeEW.addEventListener("click", () => {
+          state.windMode = "ew";
+          applyModeDefaultPosition("ew");
+          updateUI();
+        });
+
+        btnModeNS.addEventListener("click", () => {
+          state.windMode = "ns";
+          applyModeDefaultPosition("ns");
+          updateUI();
+        });
+
+        btnDirPos.addEventListener("click", () => {
+          state.windSign = 1;
+          updateUI();
+        });
+
+        btnDirNeg.addEventListener("click", () => {
+          state.windSign = -1;
+          updateUI();
+        });
+
+        animToggle.addEventListener("click", () => {
+          state.animateDisk = !state.animateDisk;
+          animToggle.classList.toggle("is-active", state.animateDisk);
+          animToggle.setAttribute("aria-pressed", String(state.animateDisk));
+        });
+
+        // ============================================================
+        // Animation Loop
+        // ============================================================
+        let lastTime = performance.now();
+
+        function tick(now) {
+          const dt = Math.min(0.05, (now - lastTime) / 1000);
+          lastTime = now;
+
+          if (state.animateDisk) {
+            state.spinPhase = (state.spinPhase + dt * 0.85) % (Math.PI * 2);
+          }
+
+          if (state.dragTarget !== "earth") {
+            const blend = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? 1
+              : 1 - Math.exp(-dt * 14);
+            if (Math.abs(state.targetLonDeg - state.personLonDeg) < 0.05) {
+              state.personLonDeg = state.targetLonDeg;
+            } else {
+              state.personLonDeg += (state.targetLonDeg - state.personLonDeg) * blend;
+            }
+          }
+
+          renderEarth();
+          renderDiskAnalogy();
+          requestAnimationFrame(tick);
+        }
+
+        // Initial render
+        animToggle.classList.toggle("is-active", state.animateDisk);
+        animToggle.setAttribute("aria-pressed", String(state.animateDisk));
+        updateUI();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>
