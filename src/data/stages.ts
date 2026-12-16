@@ -137,7 +137,7 @@ export const CORIOLIS_STAGES: LessonStage[] = [
         id: 'stage-1-step-2',
         stepTitle: '步驟 2：',
         description:
-          '左側已切換到階段 1 的第二步，右側模擬器會保留你剛才的操作畫面。思考看看：如果參考座標系不再維持等速直線運動，會發生什麼事？',
+          '配合剛剛觀察到的現象，想一想在物理所學力的作用會造成的影響。如果有必要，可以繼續操作右方的系統幫助思考。',
         question: {
           kind: 'single-choice',
           prompt: '在列車2的人眼中，列車1的人把球丟出去後，在運動過程有沒有力量作用？',
@@ -205,7 +205,7 @@ export const CORIOLIS_STAGES: LessonStage[] = [
     steps: [
       {
         id: 'stage-2-step-1',
-        stepTitle: '步驟 1：對比「靜止視角」與「圓盤視角」',
+        stepTitle: '步驟 1：對比不同觀察者看見的視角',
         description:
           '右側已切換為「圓盤丟球模擬網頁」。按下「開始」後圓盤會轉動，同時丟球者(橘色)會丟出球，左下方為觀察者1(綠色)看到的樣子，右下角為觀察者2(紫色)看到的樣子。',
         observationPrompt: '觀察重點：改變丟球者和觀察者的位置，並注意觀察者看到的球運動軌跡是否有改變方向。',
@@ -466,7 +466,7 @@ export const CORIOLIS_STAGES: LessonStage[] = [
     steps: [
       {
         id: 'stage-3-step-1',
-        stepTitle: '步驟 1：立體球面與局部切平面的差異',
+        stepTitle: '步驟 1：南北風向在不同緯度的科氏力差異',
         description:
           '在上一個階段的最後我們提到，沿著自轉軸方向運動的物體不會受到科氏力作用影響。接下來我們要將圓盤中看見的科氏力現象延伸到地球的情況。右側已載入「立體地球科氏力互動模擬網頁」。請試著操作模擬器，觀察平面圓盤如何對應到地球不同緯度的局部切平面。',
         observationPrompt: '提示：在人的位置按著滑鼠上下移動可以改變人的緯度，在地球按著滑鼠左右移動可以調整人的位置方便觀察。',
@@ -503,7 +503,7 @@ export const CORIOLIS_STAGES: LessonStage[] = [
       },
       {
         id: 'stage-3-step-2',
-        stepTitle: '步驟 2：',
+        stepTitle: '步驟 2：南北風向的科氏力方向',
         description: '請試著改變人所在的半球（北半球／南半球）以及風向（向北吹／向南吹）並觀察「風平行自轉軸的分量」和「科氏力」的方向。',
         observationPrompt: '提示：可以調整人的位置方便觀察。',
          question: {
@@ -539,7 +539,7 @@ export const CORIOLIS_STAGES: LessonStage[] = [
       },
       {
         id: 'stage-3-step-3',
-        stepTitle: '步驟 3：',
+        stepTitle: '步驟 3：東西風向在不同緯度的科氏力差異',
         description: '請將風向設定為東西方向（向東吹），並將人拉到最右側，接著改變人的緯度，觀察科氏力（紅色箭頭）的大小。',
         question: {
           kind: 'single-choice',
@@ -574,7 +574,7 @@ export const CORIOLIS_STAGES: LessonStage[] = [
       },
       {
         id: 'stage-3-step-4',
-        stepTitle: '步驟 4：',
+        stepTitle: '步驟 4：東西風向的科氏力方向',
         description: '請試著改變人所在的半球（北半球／南半球）以及風向（向東吹／向西吹）並觀察「科氏力的水平分量」和「風向」的方向。',
         observationPrompt: '提示：可以調整人的位置方便觀察。',
         question: {
@@ -610,7 +610,7 @@ export const CORIOLIS_STAGES: LessonStage[] = [
       },
       {
         id: 'stage-3-step-5',
-        stepTitle: '步驟 5：',
+        stepTitle: '步驟 5：比較東西風向和南北風向',
         description: '前面為了方便理解，將運動物體分成東西方向和南北方向。接下來我們要將東西方向和南北方向的運動物體受到科氏力的影響整合在一起。',
         question: {
           kind: 'single-choice-group',
