@@ -713,6 +713,18 @@ export function LeftQuestionPanel({
         </div>
       </div>
 
+      {/* 暫時性外部超連結 */}
+                <div className="pt-2">
+                  <a
+                    href="https://docs.google.com/forms/d/e/1FAIpQLSeQT3AJex6eH6LauRZnJTehuEjZLT9ivFDBQnIkxHBqB0Br-w/viewform"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-700 transition-colors hover:bg-sky-100"
+                  >
+                    <span>使用者回饋表單</span>
+                  </a>
+                </div>
+      
       {/* Bottom Progression Bar */}
       <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-7">
         <div className="flex items-center justify-between gap-3">
